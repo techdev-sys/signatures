@@ -30,6 +30,8 @@ type MenuStore = {
     reload: () => unknown;
 };
 const Context = createContext<MenuStore | null>(null);
+/** The standard Signature menu, shown before a branch is chosen. Ordering still needs a branch. */
+const houseMenu: MenuEntry[] = sampleMenu.map(item => ({ ...item, restaurant: 'Signatures', time: '', department: 'Food', available: true, variants: [] }));
 export function MenuProvider({ children }: {
     children: ReactNode;
 }) {
@@ -46,11 +48,14 @@ export function MenuProvider({ children }: {
             setMenu(sampleMenu.map(item => ({ ...item, department: 'Food', available: true, variants: [] })));
             return;
         }
-        if (lastVenue.current !== venue?.code) { setMenu([]); lastVenue.current = venue?.code; }
         if (!venue) {
-            setError('Choose a venue to see its menu.');
+            lastVenue.current = undefined;
+            setMenu(houseMenu);
+            setError('');
+            setLoading(false);
             return;
         }
+        if (lastVenue.current !== venue.code) { setMenu([]); lastVenue.current = venue.code; }
         const controller = new AbortController();
         let disposed = false;
         const timeout = setTimeout(() => controller.abort(), 12000);

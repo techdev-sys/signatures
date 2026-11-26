@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ParamountPressable as Pressable, ParamountPhoto as Image } from '../../../components/ParamountPressable';
 import { ParamountTray } from '../../../components/ParamountTray';
+import { useCheckout } from '../../../context/CheckoutContext';
 import { useMenu } from '../../../context/MenuContext';
 import { DishSkeletons, MenuState, useMenuLoading } from '../../../components/MenuState';
 import { MealDealCard } from '../../home/components/HomeExtras';
@@ -24,6 +25,7 @@ import type { RootStackParamList } from '../../../navigation/AppNavigator';
 
 export function RestaurantScreen() {
   const { menu: liveMenu, preview } = useMenu();
+  const { venue } = useCheckout();
   const categories = ['All', ...new Set(liveMenu.map(item => item.category))];
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [category, setCategory] = useState('All');
@@ -53,7 +55,7 @@ export function RestaurantScreen() {
             <Text style={[styles.chipText, category === option && styles.activeText]}>{option}</Text>
           </Pressable>)}
         </ScrollView>
-        <MenuState /><View style={styles.sectionHeading}><Text style={styles.heading}>{category === 'All' ? 'Signature dishes' : category}</Text><Text style={styles.sample}>{menuLoading ? '' : `${preview ? 'Sample menu' : 'Venue menu'} · ${menu.length} dishes`}</Text></View>
+        <MenuState /><View style={styles.sectionHeading}><Text style={styles.heading}>{category === 'All' ? 'Signature dishes' : category}</Text><Text style={styles.sample}>{menuLoading ? '' : `${preview ? 'Sample menu' : venue ? 'Branch menu' : 'Full menu'} · ${menu.length} dishes`}</Text></View>
         {(category === 'All' || category === 'Burgers') && <MealDealCard />}
         <View style={styles.grid}>
           {menuLoading && <DishSkeletons variant="grid" count={columns * 2} width={columns === 3 ? '31.8%' : '48.2%'} />}

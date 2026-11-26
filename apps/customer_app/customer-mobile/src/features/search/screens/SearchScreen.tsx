@@ -75,7 +75,7 @@ export function SearchScreen() {
           </Pressable>)}
         </ScrollView>
         <Text style={[styles.emptyDescription, { textAlign: 'left', marginBottom: 16 }]} accessibilityLiveRegion="polite">
-          {menuLoading ? ' ' : `${results.length} ${results.length === 1 ? 'meal' : 'meals'} · ${preview ? 'Sample menu' : 'Venue menu'}`}
+          {menuLoading ? ' ' : `${results.length} ${results.length === 1 ? 'meal' : 'meals'} · ${preview ? 'Sample menu' : venue ? 'Branch menu' : 'Full menu'}`}
         </Text>
         {menuLoading && <DishSkeletons variant="list" count={5} />}
         {results.map(item => <Pressable key={item.id} photoMotion accessibilityLabel={`${item.name}, ${item.price}, view details`}

@@ -32,7 +32,9 @@ export function LiveFoodDetails() {
   const { isFavourite, toggle } = useFavourites();
   const [variantId, setVariant] = useState('');
   const [quantity, setQuantity] = useState(1);
-  const item = menu.find(entry => entry.id === route.params.menuItemId);
+  // A dish opened from the standard menu is matched by name once a branch is chosen.
+  const item = menu.find(entry => entry.id === route.params.menuItemId)
+    ?? menu.find(entry => entry.name.trim().toLowerCase() === route.params.name.trim().toLowerCase());
   const base = Number(item?.price.replace('$', '') ?? route.params.price.replace('$', ''));
   const options = item ? [{ id: '', label: 'Standard', price: base }, ...item.variants] : [];
   const variant = item?.variants.find(entry => entry.id === variantId);
