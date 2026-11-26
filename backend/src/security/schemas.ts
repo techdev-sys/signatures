@@ -35,6 +35,7 @@ export const createOrderSchema = z.strictObject({
     // client identifier bounded, but do not assume every existing menu ID is a
     // UUID while legacy data is still being migrated.
     menuItemId: identifier.optional(),
+    variantId: identifier.optional(),
     itemName: z.string().trim().min(1).max(160),
     variantName: z.string().trim().max(120).optional(),
     quantity: z.number().int().min(1).max(50),

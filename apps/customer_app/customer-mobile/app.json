@@ -34,7 +34,9 @@
         {
           "locationWhenInUsePermission": "Paramount Signature uses your location to deliver to your exact spot and pick the nearest branch."
         }
-      ]
+      ],
+      "expo-video",
+      "expo-font"
     ]
   }
 }

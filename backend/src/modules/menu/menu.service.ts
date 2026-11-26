@@ -266,3 +266,62 @@ export async function updateBranchMenuItem(
 
   return item;
 }
+
+/**
+ * Public menu for one branch, shaped for the customer app: each dish with its
+ * category, department and size/option variants. Unavailable dishes are kept
+ * (flagged `available: false`) so the app can show them as sold out.
+ */
+export async function getPublicBranchMenu(branchCode: string) {
+  const branch = await findBranch(branchCode);
+  const { data: items, error } = await supabase
+    .from('menu_items')
+    .select(`
+      id,
+      name,
+      description,
+      price,
+      image_url,
+      is_available,
+      is_alcoholic,
+      menu_categories ( name, department, sort_order ),
+      menu_item_variants ( id, label, price, is_available )
+    `)
+    .eq('branch_id', branch.id)
+    .order('name');
+
+  if (error) {
+    throw new Error(`Failed to load menu: ${error.message}`);
+  }
+
+  type Category = { name: string | null; department: string | null; sort_order: number | null };
+  type Variant = { id: string; label: string; price: number | string; is_available: boolean };
+  const one = <T,>(value: T | T[] | null): T | null =>
+    Array.isArray(value) ? value[0] ?? null : value;
+
+  const menu = (items ?? []).map((item) => {
+    const category = one(item.menu_categories as Category | Category[] | null);
+    const variants = (item.menu_item_variants as Variant[] | null) ?? [];
+
+    return {
+      id: item.id,
+      name: item.name,
+      description: item.description ?? '',
+      price: Number(item.price),
+      image_url: item.image_url ?? '',
+      available: Boolean(item.is_available),
+      is_alcoholic: Boolean(item.is_alcoholic),
+      category: category?.name ?? (item.is_alcoholic ? 'Drinks' : 'Mains'),
+      department: category?.department ?? (item.is_alcoholic ? 'Bar' : 'Food'),
+      menu_variants: variants
+        .filter((variant) => variant.is_available)
+        .map((variant) => ({
+          id: variant.id,
+          label: variant.label,
+          price: Number(variant.price),
+        })),
+    };
+  });
+
+  return { branch, items: menu };
+}

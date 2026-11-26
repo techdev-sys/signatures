@@ -4,6 +4,7 @@ import {
   requireCustomerAuth,
 } from '../../middleware/customerAuth.js';
 import { validateBody } from '../../middleware/validateRequest.js';
+import { customerIdempotency } from '../../middleware/idempotency.js';
 import { createOrderSchema } from '../../security/schemas.js';
 import {
   createOrderController,
@@ -17,6 +18,7 @@ orderRouter.post(
   '/',
   requireCustomerAuth,
   validateBody(createOrderSchema),
+  customerIdempotency,
   createOrderController,
 );
 

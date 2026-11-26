@@ -1,758 +1,126 @@
-﻿import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useAtmosphere } from '../../../context/AtmosphereContext';
+import { useReducedMotion } from '../../../components/useReducedMotion';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { Pressable } from '../../../components/ui/Pressable';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation, type CompositeNavigationProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Animated, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ParamountHero } from '../../../components/ParamountHero';
+import { ParamountPressable as Pressable, ParamountPhoto as Image } from '../../../components/ParamountPressable';
 import { useCheckout } from '../../../context/CheckoutContext';
-import {
-  RESTAURANT_FAVOURITE_ID,
-  useFavourites,
-} from '../../../context/FavouritesContext';
+import { branchName, branchPlace } from '../../../services/venuesApi';
 import { useMenu } from '../../../context/MenuContext';
-import { useOrders } from '../../../context/OrderContext';
-import { colors, radius, spacing, typography } from '../../../theme/theme';
-import type { RootStackParamList } from '../../../navigation/AppNavigator';
-import {
-  FALLBACK_FOOD_IMAGE,
-  foodDetailsParams,
-  MENU_CATEGORIES,
-  type MenuCategory,
-} from '../../menu/menuHelpers';
+import { DishSkeletons, MenuState, useMenuLoading } from '../../../components/MenuState';
+import { IngredientLine, TrayBar, TRAY_BAR_SPACE } from '../../../components/TrayBar';
+import { ingredientLine } from '../../../sample-data/dishDetails';
+import { useRatings } from '../../../context/RatingsContext';
+import { useCart } from '../../../context/CartContext';
+import { ReorderStrip } from '../components/HomeExtras';
+import { colors, fonts } from '../../../theme/theme';
+import type { RootStackParamList, MainTabParamList } from '../../../navigation/AppNavigator';
 
-type Navigation = NativeStackNavigationProp<RootStackParamList>;
-
-const RESTAURANT_IMAGE =
-  'https://images.unsplash.com/photo-1515003197210-e0cd71810b5f?auto=format&fit=crop&w=1200&q=80';
+type Navigation = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Home'>, NativeStackNavigationProp<RootStackParamList>>;
 
 export function HomeScreen() {
+  const { menu: liveMenu } = useMenu();
   const navigation = useNavigation<Navigation>();
-  const { items, loading, error, reload } = useMenu();
-  const { isFavourite, toggleFavourite } = useFavourites();
-  const { address } = useCheckout();
-  const { orders } = useOrders();
+  const { venue } = useCheckout();
+  const { setScrolled, scrollY, heroHeight, setLightHeader } = useAtmosphere();
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
-
-  const hasActiveOrder = orders.some(
-    (order) =>
-      order.status !== 'delivered' && order.status !== 'cancelled',
-  );
-  const popularItems = items.slice(0, 8);
-
-  const openSearch = (
-    params: { query?: string; category?: MenuCategory } = {},
-  ) => {
-    navigation.navigate('MainTabs', {
-      screen: 'Search',
-      params: { ...params, requestId: Date.now() },
-    });
-  };
-
-  const submitSearch = () => {
-    openSearch({ query: query.trim() });
-    setQuery('');
-  };
-
-  return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.container}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.scrollContent}
-        >
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.headerLeft}>
-              <Text style={styles.deliveryLabel}>DELIVER TO</Text>
-
-              <Pressable
-                style={styles.locationRow}
-                hitSlop={8}
-                onPress={() => navigation.navigate('Address')}
-              >
-                <Text style={styles.location} numberOfLines={1}>
-                  {address ? address.label : 'Select your location'}
-                </Text>
-                <Ionicons
-                  name="chevron-down"
-                  size={16}
-                  color={colors.primary}
-                />
-              </Pressable>
-            </View>
-
-            <Pressable
-              style={styles.notificationButton}
-              accessibilityLabel="Order updates"
-              onPress={() =>
-                navigation.navigate('MainTabs', { screen: 'Orders' })
-              }
-            >
-              <Ionicons
-                name="notifications-outline"
-                size={23}
-                color={colors.text}
-              />
-
-              {hasActiveOrder && <View style={styles.notificationDot} />}
-            </Pressable>
+  const [venueWidth, setVenueWidth] = useState(0);
+  const venueTitleFontSize = venue ? Math.min(56, Math.max(40, venueWidth * 0.13)) : Math.min(34, Math.max(26, venueWidth * 0.08));
+  const discover = (searchQuery = '') => navigation.navigate('Search', { query: searchQuery });
+  const { dishRating } = useRatings();
+  const { itemCount } = useCart();
+  const menuLoading = useMenuLoading();
+  const featuredMenu = [...liveMenu].sort((a, b) => (dishRating(b.name)?.average ?? 0) - (dishRating(a.name)?.average ?? 0));
+  return <View style={styles.screen}>
+    <ScrollView onScroll={event => { const offset = event.nativeEvent.contentOffset.y; scrollY.setValue(offset); setScrolled(offset >= heroHeight - 66 - insets.top); setLightHeader(offset >= heroHeight - 12 - insets.top); }} scrollEventThrottle={16} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, itemCount > 0 && { paddingBottom: 110 + TRAY_BAR_SPACE }]}>
+      <View style={{ paddingHorizontal: 20, backgroundColor: colors.black }}><ParamountHero onOrder={() => navigation.navigate('Restaurant')} /></View>
+      <View style={{ backgroundColor: colors.black, marginTop: -28 }}>
+      <Animated.View style={[styles.sheet, !reduced && { transform: [{ translateY: scrollY.interpolate({ inputRange: [0, 280], outputRange: [18, 0], extrapolate: 'clamp' }) }] }]}>
+        <View style={styles.handle} />
+        <ReorderStrip onDone={() => navigation.navigate('Cart')} />
+        <Pressable accessibilityLabel={venue ? `Change branch, ${venue.name}` : 'Choose your branch'} style={styles.venueCard} onLayout={event => setVenueWidth(event.nativeEvent.layout.width)} onPress={() => navigation.navigate('Venue')}>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={require('../../../../assets/paramount/walnut-grain.webp')} resizeMode="repeat" style={{ width: '100%', height: '100%', opacity: 0.24 }} /><View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(24,17,12,0.4)' }]} /></View>
+          <View style={styles.venueCopy}>
+            <Text style={styles.venueEyebrow}>{venue ? 'YOUR SELECTED BRANCH' : 'START HERE'}</Text>
+            <Text numberOfLines={1} style={[styles.venueTitle, { fontSize: venueTitleFontSize, lineHeight: Math.ceil(venueTitleFontSize * 1.05) }]}>{venue ? branchName(venue.name) : 'Choose a branch'}</Text>
+            <Text numberOfLines={1} style={[styles.venueDetail, venue && styles.venuePlace]}>{venue ? branchPlace(venue) || 'View this branch' : 'Find a nearby kitchen and see its menu'}</Text>
           </View>
-
-          {/* Hero */}
-          <View style={styles.hero}>
-            <Text style={styles.heroTitle}>
-              What&apos;s your{'\n'}
-              <Text style={styles.heroAccent}>craving</Text> today?
-            </Text>
+          <View style={styles.venueArrow}><Ionicons name="arrow-forward" size={19} color={colors.onDark} /></View>
+        </Pressable>
+        <View style={styles.searchRow}>
+          <View style={styles.searchBox}><Ionicons name="search-outline" size={21} color={colors.textSecondary} />
+            <TextInput accessibilityLabel="Search meals" style={styles.input} value={query} onChangeText={setQuery} onSubmitEditing={() => discover(query)} returnKeyType="search" placeholder="What are you craving?" placeholderTextColor={colors.textSecondary} />
           </View>
-
-          {/* Search */}
-          <View style={styles.searchRow}>
-            <View style={styles.searchBox}>
-              <Ionicons
-                name="search-outline"
-                size={21}
-                color={colors.textSecondary}
-              />
-
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                onSubmitEditing={submitSearch}
-                returnKeyType="search"
-                placeholder="Search food, drinks..."
-                placeholderTextColor={colors.textSecondary}
-                style={styles.searchInput}
-              />
-            </View>
-
-            <Pressable
-              style={styles.filterButton}
-              accessibilityLabel="Search and filter"
-              onPress={submitSearch}
-            >
-              <Ionicons name="options-outline" size={23} color="#FFFFFF" />
-            </Pressable>
-          </View>
-
-          {/* Categories */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Categories</Text>
-            <Pressable hitSlop={8} onPress={() => openSearch()}>
-              <Text style={styles.seeAll}>See all</Text>
-            </Pressable>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.categories}
-          >
-            {MENU_CATEGORIES.map((category) => (
-              <Pressable
-                key={category.id}
-                style={styles.categoryChip}
-                onPress={() => openSearch({ category: category.id })}
-              >
-                <View style={styles.categoryIcon}>
-                  <Ionicons
-                    name={category.icon}
-                    size={19}
-                    color={colors.text}
-                  />
-                </View>
-
-                <Text style={styles.categoryText}>{category.id}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          {/* Popular */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Popular near you</Text>
-
-            <Pressable
-              hitSlop={8}
-              onPress={() => navigation.navigate('Restaurant')}
-            >
-              <Text style={styles.seeAll}>See all</Text>
-            </Pressable>
-          </View>
-
-          {loading && items.length === 0 ? (
-            <View style={styles.popularMessage}>
-              <ActivityIndicator color={colors.primary} />
-            </View>
-          ) : error && items.length === 0 ? (
-            <View style={styles.popularMessage}>
-              <Text style={styles.popularMessageText}>
-                Menu unavailable. {error}
-              </Text>
-              <Pressable style={styles.retryButton} onPress={() => void reload()}>
-                <Text style={styles.retryText}>Try again</Text>
-              </Pressable>
-            </View>
-          ) : popularItems.length === 0 ? (
-            <View style={styles.popularMessage}>
-              <Text style={styles.popularMessageText}>
-                Nothing available right now. Please check back shortly.
-              </Text>
-            </View>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.foodList}
-            >
-              {popularItems.map((item) => {
-                const favourite = isFavourite(item.id);
-
-                return (
-                  <Pressable
-                    key={item.id}
-                    style={styles.foodCard}
-                    onPress={() =>
-                      navigation.navigate(
-                        'FoodDetails',
-                        foodDetailsParams(item),
-                      )
-                    }
-                  >
-                    <View style={styles.foodImageContainer}>
-                      <Image
-                        source={{ uri: item.imageUrl ?? FALLBACK_FOOD_IMAGE }}
-                        style={styles.foodImage}
-                      />
-
-                      <Pressable
-                        style={styles.favoriteButton}
-                        hitSlop={6}
-                        accessibilityLabel={
-                          favourite ? 'Remove from favourites' : 'Add to favourites'
-                        }
-                        onPress={() => toggleFavourite(item.id)}
-                      >
-                        <Ionicons
-                          name={favourite ? 'heart' : 'heart-outline'}
-                          size={19}
-                          color={favourite ? colors.primary : colors.text}
-                        />
-                      </Pressable>
-
-                      <View style={styles.timeBadge}>
-                        <Ionicons
-                          name="time-outline"
-                          size={13}
-                          color={colors.text}
-                        />
-                        <Text style={styles.timeBadgeText}>20–30 min</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.foodInfo}>
-                      <Text style={styles.foodName} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-
-                      <Text style={styles.restaurantName} numberOfLines={1}>
-                        {item.availableBranches.map((b) => b.name).join(', ') ||
-                          'Signatures'}
-                      </Text>
-
-                      <View style={styles.foodBottomRow}>
-                        <View style={styles.ratingRow}>
-                          <Ionicons
-                            name="storefront-outline"
-                            size={14}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.rating}>
-                            {item.availableBranches.length}{' '}
-                            {item.availableBranches.length === 1
-                              ? 'branch'
-                              : 'branches'}
-                          </Text>
-                        </View>
-
-                        <Text style={styles.price}>
-                          ${item.price.toFixed(2)}
-                        </Text>
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
-
-          {/* Restaurant */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Restaurants near you</Text>
-
-            <Pressable
-              hitSlop={8}
-              onPress={() => navigation.navigate('Restaurant')}
-            >
-              <Text style={styles.seeAll}>See all</Text>
-            </Pressable>
-          </View>
-
-          <Pressable
-            style={styles.restaurantCard}
-            onPress={() => navigation.navigate('Restaurant')}
-          >
-            <Image
-              source={{ uri: RESTAURANT_IMAGE }}
-              style={styles.restaurantImage}
-            />
-
-            <View style={styles.restaurantContent}>
-              <View style={styles.restaurantTopRow}>
-                <View style={styles.restaurantTitleContainer}>
-                  <Text style={styles.restaurantTitle}>
-                    Signatures Restaurant
-                  </Text>
-                  <Text style={styles.restaurantCategory}>
-                    Grill • Burgers • Pizza
-                  </Text>
-                </View>
-
-                <Pressable
-                  hitSlop={10}
-                  accessibilityLabel="Favourite restaurant"
-                  onPress={() => toggleFavourite(RESTAURANT_FAVOURITE_ID)}
-                >
-                  <Ionicons
-                    name={
-                      isFavourite(RESTAURANT_FAVOURITE_ID)
-                        ? 'heart'
-                        : 'heart-outline'
-                    }
-                    size={21}
-                    color={
-                      isFavourite(RESTAURANT_FAVOURITE_ID)
-                        ? colors.primary
-                        : colors.text
-                    }
-                  />
-                </Pressable>
-              </View>
-
-              <View style={styles.restaurantMeta}>
-                <View style={styles.metaItem}>
-                  <Ionicons name="star" size={15} color={colors.primary} />
-                  <Text style={styles.metaText}>4.8</Text>
-                </View>
-
-                <View style={styles.metaDot} />
-
-                <View style={styles.metaItem}>
-                  <Ionicons
-                    name="time-outline"
-                    size={15}
-                    color={colors.textSecondary}
-                  />
-                  <Text style={styles.metaText}>20–30 min</Text>
-                </View>
-
-                <View style={styles.metaDot} />
-
-                <Text style={styles.deliveryText}>Delivery</Text>
-              </View>
-            </View>
-          </Pressable>
-
-          <View style={styles.bottomSpacer} />
+        </View>
+        <View style={styles.sectionHeading}>
+          <View style={styles.sectionIntro}><Text accessibilityRole="header" numberOfLines={1} style={styles.heading}>Our favourites</Text></View>
+          <Pressable accessibilityRole="button" accessibilityLabel="View the full menu" onPress={() => navigation.navigate('Restaurant')} style={styles.fullMenu}><Text style={styles.fullMenuText}>View menu</Text><Ionicons name="arrow-forward" size={17} color={colors.onDark} /></Pressable>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dishes}>
+          <MenuState />{menuLoading && <DishSkeletons variant="carousel" count={3} />}{featuredMenu.map((item, index) => <Pressable photoMotion key={item.id} accessibilityLabel={`View ${item.name}`} style={styles.dish} onPress={() => navigation.navigate('FoodDetails', { menuItemId: item.id, name: item.name, price: item.price, image: item.image })}>
+            <View style={styles.dishPhotoWrap}><Image source={{ uri: item.image }} style={styles.dishImage} /><View style={styles.dishTag}><Text style={styles.dishTagText}>{index === 0 ? 'A SIGNATURE PICK' : item.category.toUpperCase()}</Text></View><View style={styles.dishAdd}><Ionicons name="arrow-forward" size={18} color={colors.text} /></View></View>
+            <View style={styles.dishCopy}><View style={{ gap: 4 }}><Text style={styles.dishName}>{item.name}</Text><IngredientLine line={ingredientLine(item.name, item.description)} /></View><View style={styles.priceRow}><Text style={styles.price}>{item.price}</Text>{(() => { const rating = dishRating(item.name); return rating ? <Text style={styles.caption}>★ {rating.average.toFixed(1)}</Text> : null; })()}</View></View>
+          </Pressable>)}
         </ScrollView>
+        <View style={{ height: 24 }} />
+        <Pressable photoMotion accessibilityLabel="Enter The Bar, cocktails and mocktails" style={styles.restaurant} onPress={() => navigation.navigate('Bar')}>
+          <Image source={require('../../../../assets/paramount/bar-drinks.jpg')} style={styles.restaurantImage} /><View style={styles.restaurantCopy}><View style={styles.restaurantDetails}><Text style={styles.restaurantCuisine}>A CHANGE OF PACE</Text><Text style={styles.restaurantTitle}>THE BAR.</Text><Text style={styles.restaurantCuisine}>COCKTAILS / MOCKTAILS</Text></View><Ionicons name="arrow-forward" size={30} color="#D7BB7E" /></View>
+        </Pressable>
+      </Animated.View>
       </View>
-    </SafeAreaView>
-  );
+    </ScrollView>
+    <TrayBar bottomInset={insets.bottom} onPress={() => navigation.navigate('Checkout')} />
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-
-  scrollContent: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
-  },
-
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
-  },
-
-  headerLeft: {
-    flex: 1,
-  },
-
-  deliveryLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.3,
-    color: colors.primary,
-  },
-
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    marginTop: 3,
-    paddingVertical: 4,
-  },
-
-  location: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.text,
-    flexShrink: 1,
-  },
-
-  notificationButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  notificationDot: {
-    position: 'absolute',
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.primary,
-    top: 10,
-    right: 11,
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
-
-  hero: {
-    marginTop: 30,
-    marginBottom: 22,
-  },
-
-  heroTitle: {
-    ...typography.hero,
-    fontSize: 32,
-    lineHeight: 38,
-    color: colors.text,
-  },
-
-  heroAccent: {
-    color: colors.primary,
-  },
-
-  searchRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-
-  searchBox: {
-    flex: 1,
-    height: 54,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  searchInput: {
-    flex: 1,
-    marginLeft: 10,
-    color: colors.text,
-    fontSize: 14,
-  },
-
-  filterButton: {
-    width: 54,
-    height: 54,
-    borderRadius: radius.lg,
-    backgroundColor: colors.black,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 28,
-    marginBottom: 14,
-  },
-
-  sectionTitle: {
-    ...typography.title,
-    color: colors.text,
-  },
-
-  seeAll: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-
-  categories: {
-    gap: 10,
-    paddingRight: spacing.xl,
-  },
-
-  categoryChip: {
-    height: 46,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingRight: 15,
-  },
-
-  categoryIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 7,
-  },
-
-  categoryText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  popularMessage: {
-    minHeight: 120,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 18,
-    gap: 12,
-  },
-
-  popularMessageText: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-
-  retryButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.black,
-  },
-
-  retryText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-
-  foodList: {
-    gap: 14,
-    paddingRight: spacing.xl,
-  },
-
-  foodCard: {
-    width: 220,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  foodImageContainer: {
-    height: 145,
-    position: 'relative',
-  },
-
-  foodImage: {
-    width: '100%',
-    height: '100%',
-  },
-
-  favoriteButton: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  timeBadge: {
-    position: 'absolute',
-    left: 10,
-    bottom: 10,
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    borderRadius: radius.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-
-  timeBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  foodInfo: {
-    padding: 14,
-  },
-
-  foodName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  restaurantName: {
-    marginTop: 4,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-
-  foodBottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-  },
-
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-
-  rating: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  price: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-
-  restaurantCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  restaurantImage: {
-    width: '100%',
-    height: 170,
-  },
-
-  restaurantContent: {
-    padding: 16,
-  },
-
-  restaurantTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-
-  restaurantTitleContainer: {
-    flex: 1,
-  },
-
-  restaurantTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  restaurantCategory: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 4,
-  },
-
-  restaurantMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 14,
-    gap: 8,
-  },
-
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-
-  metaText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-
-  metaDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: '#B8B8BC',
-  },
-
-  deliveryText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-
-  bottomSpacer: {
-    height: 120,
-  },
+  screen: { flex: 1, backgroundColor: colors.background },
+  scroll: { paddingBottom: 110 },
+  sheet: { borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingTop: 10, backgroundColor: colors.background },
+  handle: { width: 34, height: 3, borderRadius: 2, backgroundColor: colors.border, alignSelf: 'center', marginBottom: 18 },
+  venueCard: { minHeight: 126, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 22, paddingVertical: 17, marginBottom: 22, borderRadius: 22, backgroundColor: '#302116', borderWidth: 1, borderColor: '#A5885D', overflow: 'hidden' },
+  venueIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(234,227,214,0.13)', borderWidth: 1, borderColor: '#C6A77E80', alignItems: 'center', justifyContent: 'center' },
+  venueCopy: { flex: 1, minWidth: 0, gap: 6 },
+  venueEyebrow: { fontFamily: fonts.semibold, fontSize: 10, lineHeight: 14, letterSpacing: 1.6, color: '#E4CC9E' },
+  // Brand pairing from the hero: DM Serif Display for the branch, gold italic for the place.
+  venueTitle: { fontFamily: fonts.heading, color: colors.onDark, letterSpacing: -0.5, includeFontPadding: false },
+  venuePlace: { fontFamily: fonts.headingItalic, fontSize: 20, lineHeight: 24, color: colors.gold },
+  venueDetail: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: '#D4C5AD' },
+  venueArrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  caption: { fontFamily: fonts.body, fontSize: 11, lineHeight: 16, color: colors.textSecondary },
+  searchRow: { marginBottom: 28 },
+  searchBox: { width: '100%', minHeight: 54, backgroundColor: colors.surface, borderRadius: 27, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border },
+  input: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 13, color: colors.text },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 18 },
+  sectionIntro: { flex: 1 },
+  sectionEyebrow: { fontFamily: fonts.semibold, fontSize: 9, letterSpacing: 1.6, color: colors.primary },
+  heading: { fontFamily: fonts.heading, fontSize: 25, lineHeight: 30, color: colors.text },
+  sectionNote: { fontFamily: fonts.body, fontSize: 11, lineHeight: 16, color: colors.textSecondary },
+  fullMenu: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, borderRadius: 24, backgroundColor: colors.cta, borderWidth: 1, borderColor: colors.ctaBorder },
+  fullMenuText: { fontFamily: fonts.bold, fontSize: 15, color: colors.onDark },
+  link: { fontFamily: fonts.medium, fontSize: 11, color: colors.primary },
+  dishes: { gap: 13, paddingRight: 20 },
+  dish: { width: 236, borderRadius: 19, backgroundColor: colors.surface, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
+  dishPhotoWrap: { height: 172, backgroundColor: colors.black, overflow: 'hidden' },
+  dishImage: { width: '100%', height: '100%' },
+  dishTag: { position: 'absolute', left: 12, top: 12, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 13, backgroundColor: 'rgba(25,19,15,0.82)' },
+  dishTagText: { fontFamily: fonts.semibold, fontSize: 8, letterSpacing: 1, color: '#F4EEDF' },
+  dishAdd: { position: 'absolute', right: 12, bottom: 12, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dishCopy: { padding: 12, gap: 9 },
+  dishName: { fontFamily: fonts.heading, fontSize: 18, color: colors.text },
+  priceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  price: { fontFamily: fonts.semibold, fontSize: 14, color: colors.primary },
+  restaurant: { borderRadius: 2, backgroundColor: '#19140F', borderWidth: 1, borderColor: '#5D4F3B', overflow: 'hidden', marginBottom: 15 },
+  restaurantImage: { width: '100%', height: 175 },
+  restaurantCopy: { paddingHorizontal: 18, paddingVertical: 18, gap: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  restaurantDetails: { flex: 1, minWidth: 0, gap: 8 },
+  restaurantTitle: { fontFamily: fonts.heavy, fontSize: 48, lineHeight: 50, color: '#F4EEDF', letterSpacing: -2 },
+  restaurantCuisine: { fontFamily: fonts.medium, fontSize: 9, letterSpacing: 1.8, color: '#D7BB7E' },
 });

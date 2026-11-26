@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase as systemDb } from '../../database/supabase.js';
 import {
+  distanceInKilometres,
   recommendBranchForOrder,
 } from '../branches/branchAssignment.service.js';
+import { branchRoutingByCode } from '../../config/branchRouting.js';
 import { assertBranchOrderTransition } from '../../security/stateTransitions.js';
 
 import type {
@@ -23,6 +25,28 @@ function calculateItemTotal(item: CreateOrderItemInput) {
 
 function normaliseItemName(value: string) {
   return value.trim().toLocaleLowerCase();
+}
+
+async function findOrderableBranch(branchCode: string, db: SupabaseClient) {
+  const { data: branch, error } = await db
+    .from('branches')
+    .select('id, name, code, is_open, accepting_orders')
+    .eq('code', branchCode)
+    .single();
+
+  if (error || !branch) {
+    throw new Error('Branch not found');
+  }
+
+  if (!branch.is_open) {
+    throw new Error('Branch is currently closed');
+  }
+
+  if (!branch.accepting_orders) {
+    throw new Error('Branch is not accepting orders');
+  }
+
+  return branch;
 }
 
 export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
@@ -46,16 +70,31 @@ export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
       );
     }
 
-    const recommendation =
-      await recommendBranchForOrder(
+    // The customer may pick a branch themselves (venue picker); otherwise the
+    // nearest suitable branch is chosen from the delivery location.
+    if (input.branchCode) {
+      branch = await findOrderableBranch(input.branchCode, db);
+      const routing = branchRoutingByCode[branch.code];
+      if (
+        !routing ||
+        distanceInKilometres(
+          { latitude: input.deliveryLatitude, longitude: input.deliveryLongitude },
+          routing,
+        ) > routing.serviceRadiusKm
+      ) {
+        throw new Error(
+          `${branch.name} does not deliver to this address. Choose a closer branch or collect your order.`,
+        );
+      }
+    } else {
+      branch = (await recommendBranchForOrder(
         {
           latitude: input.deliveryLatitude,
           longitude: input.deliveryLongitude,
         },
         input.items,
-      );
-
-    branch = recommendation.selected;
+      )).selected;
+    }
   } else {
     if (!input.branchCode) {
       throw new Error(
@@ -63,26 +102,7 @@ export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
       );
     }
 
-    const { data: pickupBranch, error: branchError } =
-      await db
-        .from('branches')
-        .select('id, name, code, is_open, accepting_orders')
-        .eq('code', input.branchCode)
-        .single();
-
-    if (branchError || !pickupBranch) {
-      throw new Error('Branch not found');
-    }
-
-    if (!pickupBranch.is_open) {
-      throw new Error('Branch is currently closed');
-    }
-
-    if (!pickupBranch.accepting_orders) {
-      throw new Error('Branch is not accepting orders');
-    }
-
-    branch = pickupBranch;
+    branch = await findOrderableBranch(input.branchCode, db);
   }
 
   // ---------------------------------------------------------
@@ -121,6 +141,37 @@ export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
       item,
     ]),
   );
+  const requestedVariantIds = [
+    ...new Set(
+      input.items
+        .map((item) => item.variantId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const variantById = new Map<
+    string,
+    { id: string; menu_item_id: string; label: string; price: number }
+  >();
+
+  if (requestedVariantIds.length > 0) {
+    const { data: variants, error: variantError } = await db
+      .from('menu_item_variants')
+      .select('id, menu_item_id, label, price, is_available')
+      .in('id', requestedVariantIds)
+      .eq('is_available', true);
+
+    if (variantError) {
+      throw new Error(`Failed to validate menu options: ${variantError.message}`);
+    }
+
+    for (const variant of variants ?? []) {
+      variantById.set(variant.id, {
+        ...variant,
+        price: Number(variant.price),
+      });
+    }
+  }
+
   const resolvedItems: CreateOrderItemInput[] = input.items.map((item) => {
     const menuItem = availableItemByName.get(
       normaliseItemName(item.itemName),
@@ -130,6 +181,26 @@ export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
       throw new Error(
         `${item.itemName} is sold out at ${branch.name}`,
       );
+    }
+
+    // A variant (size / option) sets its own price; it must belong to this
+    // branch's menu item, so a variant from another dish or branch is refused.
+    if (item.variantId) {
+      const variant = variantById.get(item.variantId);
+
+      if (!variant || variant.menu_item_id !== menuItem.id) {
+        throw new Error(
+          `That option for ${menuItem.name} is not available at ${branch.name}`,
+        );
+      }
+
+      return {
+        ...item,
+        menuItemId: menuItem.id,
+        itemName: menuItem.name,
+        variantName: variant.label,
+        unitPrice: variant.price,
+      };
     }
 
     return {

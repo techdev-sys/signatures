@@ -1,88 +1,36 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../../navigation/AppNavigator';
+import { ParamountPressable as Pressable } from '../../../components/ParamountPressable';
+import { Ionicons } from '@expo/vector-icons';
 import {
   Alert,
+  Platform,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Pressable } from '../../../components/ui/Pressable';
 import { useAuth } from '../../../context/AuthContext';
-import type { RootStackParamList } from '../../../navigation/AppNavigator';
-import { colors, radius } from '../../../theme/theme';
-import { SignInPrompt } from '../../auth/components/SignInPrompt';
+import { colors, radius, fonts } from '../../../theme/theme';
 
-type Navigation = NativeStackNavigationProp<RootStackParamList>;
+const options = [
+  { label: 'Personal details', icon: 'person-outline' },
+  { label: 'Saved addresses', icon: 'location-outline' },
+  { label: 'Payment methods', icon: 'card-outline' },
+  { label: 'Favourites', icon: 'heart-outline' },
+  { label: 'Notifications', icon: 'notifications-outline' },
+  { label: 'Settings', icon: 'settings-outline' },
+] as const;
 
 export function ProfileScreen() {
-  const navigation = useNavigation<Navigation>();
-  const { customer, loading, signOut } = useAuth();
-
-  const options: {
-    label: string;
-    icon: keyof typeof Ionicons.glyphMap;
-    onPress: () => void;
-  }[] = [
-    {
-      label: 'Personal details',
-      icon: 'person-outline',
-      onPress: () =>
-        Alert.alert(
-          'Personal details',
-          [
-            `Name: ${customer?.fullName ?? '-'}`,
-            `Email: ${customer?.email ?? '-'}`,
-            `Phone: ${customer?.phone ?? '-'}`,
-          ].join('\n'),
-        ),
-    },
-    {
-      label: 'Saved addresses',
-      icon: 'location-outline',
-      onPress: () => navigation.navigate('Address'),
-    },
-    {
-      label: 'Payment methods',
-      icon: 'card-outline',
-      onPress: () => navigation.navigate('Payment'),
-    },
-    {
-      label: 'Favourites',
-      icon: 'heart-outline',
-      onPress: () =>
-        navigation.navigate('MainTabs', {
-          screen: 'Search',
-          params: { favouritesOnly: true, requestId: Date.now() },
-        }),
-    },
-    {
-      label: 'Order updates',
-      icon: 'notifications-outline',
-      onPress: () => navigation.navigate('MainTabs', { screen: 'Orders' }),
-    },
-  ];
-
-  if (!customer) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
-        <Text style={styles.title}>Profile</Text>
-
-        {!loading && (
-          <SignInPrompt
-            icon="person-outline"
-            title="You're browsing as a guest"
-            description="Create an account to save your details, place orders and track deliveries."
-          />
-        )}
-      </SafeAreaView>
-    );
-  }
+  const { customer, signOut } = useAuth();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const confirmSignOut = () => {
+    if (Platform.OS === 'web') { navigation.navigate('Settings'); return; }
     Alert.alert(
       'Log out?',
       'You will need to log in again to access your orders.',
@@ -108,12 +56,13 @@ export function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
       <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
       <Text style={styles.title}>Profile</Text>
 
       <View style={styles.user}>
         <View style={styles.avatar}>
-          <Ionicons name="person" size={27} color="#FFFFFF" />
+          <Ionicons name="person" size={27} color={colors.surface} />
         </View>
 
         <View style={styles.userDetails}>
@@ -133,7 +82,7 @@ export function ProfileScreen() {
         {options.map((option, index) => (
           <Pressable
             key={option.label}
-            onPress={option.onPress}
+            onPress={() => navigation.navigate(({ 'Personal details': 'PersonalDetails', 'Saved addresses': 'Address', 'Payment methods': 'Payment', Favourites: 'Favourites', Notifications: 'Notifications', Settings: 'Settings' } as const)[option.label])}
             style={[
               styles.row,
               index !== options.length - 1 && styles.rowBorder,
@@ -167,11 +116,12 @@ export function ProfileScreen() {
         <Ionicons
           name="log-out-outline"
           size={20}
-          color="#D92D20"
+          color={colors.error}
         />
 
         <Text style={styles.logoutText}>Log out</Text>
       </Pressable>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -184,15 +134,17 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   eyebrow: {
+    fontFamily: fonts.heavy,
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '400',
     letterSpacing: 1.4,
     color: colors.primary,
   },
   title: {
+    fontFamily: fonts.heading,
     marginTop: 7,
     fontSize: 30,
-    fontWeight: '800',
+    fontWeight: '400',
     color: colors.text,
   },
   user: {
@@ -213,16 +165,19 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   name: {
+    fontFamily: fonts.heavy,
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '400',
     color: colors.text,
   },
   subtitle: {
+    fontFamily: fonts.body,
     marginTop: 3,
     fontSize: 13,
     color: colors.textSecondary,
   },
   phone: {
+    fontFamily: fonts.body,
     marginTop: 2,
     fontSize: 11,
     color: colors.textSecondary,
@@ -260,8 +215,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowText: {
+    fontFamily: fonts.bold,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
     color: colors.text,
   },
   logoutButton: {
@@ -270,15 +226,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#F3D4D1',
+    borderColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   logoutText: {
-    color: '#D92D20',
+    fontFamily: fonts.heavy,
+    color: colors.error,
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '400',
   },
 });

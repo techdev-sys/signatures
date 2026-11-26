@@ -1,744 +1,134 @@
+import { useState } from 'react';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation } from '@react-navigation/native';
-import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { Pressable } from '../../../components/ui/Pressable';
-import {
-  DeliveryAddress,
-  useCheckout,
-} from '../../../context/CheckoutContext';
-
-import {
-  getCurrentLocation,
-  type CurrentLocation,
-} from '../../../services/locationService';
-import { colors, radius, spacing } from '../../../theme/theme';
-
-const STORAGE_KEY = 'signatures.customer.addresses';
-
-const defaultAddresses: DeliveryAddress[] = [
-  {
-    id: 'home',
-    label: 'Home',
-    address: 'Chikwanha, Chitungwiza',
-    latitude: -17.99625,
-    longitude: 31.0745,
-  },
-  {
-    id: 'work',
-    label: 'Work',
-    address: 'Harare CBD, Zimbabwe',
-    latitude: -17.82917,
-    longitude: 31.05222,
-  },
-];
-
-/**
- * Delivery areas we serve. A new address uses the phone's GPS position when
- * available ("My location"), otherwise its area's coordinates, so the nearest
- * branch can be recommended at checkout.
- */
-const areas = [
-  { id: 'chitungwiza', label: 'Chitungwiza', latitude: -17.99625, longitude: 31.0745 },
-  { id: 'harare-cbd', label: 'Harare CBD', latitude: -17.82917, longitude: 31.05222 },
-] as const;
-
-type AreaChoice = (typeof areas)[number]['id'] | 'gps';
-
-function locationErrorMessage(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : 'Could not get your location. Please try again.';
-}
+import { ParamountPressable as Pressable } from '../../../components/ParamountPressable';
+import { useCheckout } from '../../../context/CheckoutContext';
+import { getCurrentLocation } from '../../../services/locationService';
+import { colors, fonts } from '../../../theme/theme';
+import { AtmosphereProvider } from '../../../context/AtmosphereContext';
+import { AtmosphereVideo } from '../../../components/AtmosphereVideo';
+import { ParamountHeader } from '../../../components/ParamountHeader';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../../navigation/AppNavigator';
 
 export function AddressScreen() {
-  const navigation = useNavigation();
+  return <AtmosphereProvider><DeliveryAddressContent /></AtmosphereProvider>;
+}
+
+function DeliveryAddressContent() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const { address, setAddress } = useCheckout();
-  const [saved, setSaved] = useState<DeliveryAddress[]>([]);
-  const [adding, setAdding] = useState(false);
-  const [label, setLabel] = useState('');
-  const [street, setStreet] = useState('');
-  const [areaId, setAreaId] = useState<AreaChoice>(areas[0].id);
-  const [gpsFix, setGpsFix] = useState<CurrentLocation | null>(null);
-  const [locating, setLocating] = useState<'current' | 'form' | null>(null);
-
-  /**
-   * Find the phone's position, then open the form pre-filled so the customer
-   * can check / correct the street text before it's used for delivery.
-   */
-  const useCurrentLocation = async () => {
+  const [label, setLabel] = useState(address?.label ?? 'Home');
+  const [value, setValue] = useState(address?.address ?? '');
+  const [attempted, setAttempted] = useState(false);
+  const [pin, setPin] = useState<{ latitude: number; longitude: number; accuracyMeters: number | null } | null>(
+    address?.latitude !== undefined && address?.longitude !== undefined ? { latitude: address.latitude, longitude: address.longitude, accuracyMeters: null } : null,
+  );
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  // The UI preview has no backend, so it does not need a GPS pin.
+  const pinRequired = process.env.EXPO_PUBLIC_UI_PREVIEW !== '1';
+  const custom = label !== 'Home' && label !== 'Work';
+  async function locate() {
+    setLocating(true);
+    setLocationError('');
     try {
-      setLocating('current');
       const here = await getCurrentLocation();
-      setGpsFix(here);
-      setAreaId('gps');
-      setStreet(here.description);
-      setAdding(true);
-    } catch (error) {
-      Alert.alert('Location unavailable', locationErrorMessage(error));
+      setPin({ latitude: here.latitude, longitude: here.longitude, accuracyMeters: here.accuracyMeters });
+      if (!value.trim() && here.description) setValue(here.description);
+      if (here.approximate) setLocationError('Only approximate location was shared. Allow precise location for an exact pin.');
+    } catch (e) {
+      setLocationError(e instanceof Error ? e.message : 'Could not get your location.');
     } finally {
-      setLocating(null);
+      setLocating(false);
     }
-  };
-
-  /** "My location" chip in the new-address form. */
-  const chooseGpsArea = async () => {
-    try {
-      setLocating('form');
-      const here = await getCurrentLocation();
-      setGpsFix(here);
-      setAreaId('gps');
-      setStreet(here.description);
-    } catch (error) {
-      Alert.alert('Location unavailable', locationErrorMessage(error));
-    } finally {
-      setLocating(null);
-    }
-  };
-
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((stored) => {
-        if (stored) setSaved(JSON.parse(stored) as DeliveryAddress[]);
-      })
-      .catch((error) => console.warn('Could not load addresses:', error));
-  }, []);
-
-  const persist = (next: DeliveryAddress[]) => {
-    setSaved(next);
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch((error) =>
-      console.warn('Could not save addresses:', error),
-    );
-  };
-
-  const selectAddress = (item: DeliveryAddress) => {
-    setAddress(item);
+  }
+  function save() {
+    setAttempted(true);
+    if (!label.trim() || !value.trim() || (pinRequired && !pin)) return;
+    setAddress({ id: address?.id ?? 'delivery-address', label: label.trim(), address: value.trim(), latitude: pin?.latitude, longitude: pin?.longitude });
     navigation.goBack();
-  };
-
-  const saveNewAddress = () => {
-    if (street.trim().length < 5) {
-      Alert.alert(
-        'Address needed',
-        'Enter your street address or a nearby landmark (at least 5 characters).',
-      );
-      return;
-    }
-
-    const area = areas.find((item) => item.id === areaId);
-    const point =
-      areaId === 'gps' && gpsFix ? gpsFix : (area ?? areas[0]);
-    const newAddress: DeliveryAddress = {
-      id: `custom-${Date.now()}`,
-      label: label.trim() || (areaId === 'gps' ? 'My location' : 'Other'),
-      address: area ? `${street.trim()}, ${area.label}` : street.trim(),
-      latitude: point.latitude,
-      longitude: point.longitude,
-    };
-
-    persist([...saved, newAddress]);
-    setLabel('');
-    setStreet('');
-    setGpsFix(null);
-    setAreaId(areas[0].id);
-    setAdding(false);
-    selectAddress(newAddress);
-  };
-
-  const removeAddress = (item: DeliveryAddress) => {
-    Alert.alert('Remove address?', item.address, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => persist(saved.filter((a) => a.id !== item.id)),
-      },
-    ]);
-  };
-
-  const addresses = [
-    ...defaultAddresses,
-    ...saved,
-    // Keep a GPS pick visible as selected when coming back to this screen.
-    ...(address?.id === 'gps-current' ? [address] : []),
-  ];
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={21}
-            color={colors.text}
-          />
-        </Pressable>
-
-        <Text style={styles.title}>
-          Delivery address
-        </Text>
-
-        <View style={{ width: 44 }} />
-      </View>
-
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.heading}>
-            Where should we deliver?
-          </Text>
-
-          <Text style={styles.description}>
-            Use your current location, pick a saved address or add a new one.
-          </Text>
-
-          <Pressable
-            style={[
-              styles.currentLocationButton,
-              locating === 'current' && styles.disabled,
-            ]}
-            disabled={locating !== null}
-            onPress={() => void useCurrentLocation()}
-          >
-            {locating === 'current' ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Ionicons name="navigate" size={19} color="#FFFFFF" />
-            )}
-            <Text style={styles.currentLocationText}>
-              {locating === 'current'
-                ? 'Finding you...'
-                : 'Use my current location'}
-            </Text>
-          </Pressable>
-
-          <View style={styles.list}>
-            {addresses.map((item) => {
-              const selected = address?.id === item.id;
-              const custom = item.id.startsWith('custom-');
-
-              return (
-                <Pressable
-                  key={item.id}
-                  style={[
-                    styles.addressCard,
-                    selected && styles.selectedCard,
-                  ]}
-                  onPress={() => selectAddress(item)}
-                  onLongPress={custom ? () => removeAddress(item) : undefined}
-                >
-                  <View
-                    style={[
-                      styles.icon,
-                      selected && styles.selectedIcon,
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        item.id === 'home'
-                          ? 'home-outline'
-                          : item.id === 'work'
-                            ? 'business-outline'
-                            : item.id === 'gps-current'
-                              ? 'navigate-outline'
-                              : 'location-outline'
-                      }
-                      size={21}
-                      color={
-                        selected
-                          ? '#FFFFFF'
-                          : colors.primary
-                      }
-                    />
-                  </View>
-
-                  <View style={styles.addressContent}>
-                    <Text style={styles.addressLabel}>
-                      {item.label}
-                    </Text>
-
-                    <Text style={styles.address}>
-                      {item.address}
-                    </Text>
-                  </View>
-
-                  {custom && (
-                    <Pressable
-                      hitSlop={10}
-                      style={styles.removeButton}
-                      accessibilityLabel="Remove address"
-                      onPress={() => removeAddress(item)}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={18}
-                        color={colors.textSecondary}
-                      />
-                    </Pressable>
-                  )}
-
-                  <Ionicons
-                    name={
-                      selected
-                        ? 'checkmark-circle'
-                        : 'ellipse-outline'
-                    }
-                    size={24}
-                    color={
-                      selected
-                        ? colors.primary
-                        : colors.textSecondary
-                    }
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {adding ? (
-            <View style={styles.form}>
-              <Text style={styles.formTitle}>New address</Text>
-
-              <TextInput
-                style={styles.input}
-                value={label}
-                onChangeText={setLabel}
-                placeholder="Name (e.g. Mum's house) - optional"
-                placeholderTextColor="#A0A0A6"
-              />
-
-              <TextInput
-                style={styles.input}
-                value={street}
-                onChangeText={setStreet}
-                placeholder="House number, street or landmark"
-                placeholderTextColor="#A0A0A6"
-              />
-
-              <Text style={styles.areaLabel}>Area</Text>
-              <View style={styles.areaRow}>
-                <Pressable
-                  style={[
-                    styles.areaChip,
-                    styles.gpsChip,
-                    areaId === 'gps' && styles.areaChipActive,
-                  ]}
-                  disabled={locating !== null}
-                  onPress={() => void chooseGpsArea()}
-                >
-                  {locating === 'form' ? (
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  ) : (
-                    <Ionicons
-                      name="navigate"
-                      size={14}
-                      color={areaId === 'gps' ? '#FFFFFF' : colors.primary}
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.areaChipText,
-                      areaId === 'gps' && styles.areaChipTextActive,
-                    ]}
-                  >
-                    My location
-                  </Text>
-                </Pressable>
-
-                {areas.map((area) => {
-                  const active = area.id === areaId;
-                  return (
-                    <Pressable
-                      key={area.id}
-                      style={[styles.areaChip, active && styles.areaChipActive]}
-                      onPress={() => setAreaId(area.id)}
-                    >
-                      <Text
-                        style={[
-                          styles.areaChipText,
-                          active && styles.areaChipTextActive,
-                        ]}
-                      >
-                        {area.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {areaId === 'gps' && gpsFix && (
-                <GpsQuality fix={gpsFix} onRetry={() => void chooseGpsArea()} />
-              )}
-
-              <View style={styles.formButtons}>
-                <Pressable
-                  style={[styles.formButton, styles.cancelButton]}
-                  onPress={() => setAdding(false)}
-                >
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </Pressable>
-
-                <Pressable
-                  style={[styles.formButton, styles.saveButton]}
-                  onPress={saveNewAddress}
-                >
-                  <Text style={styles.saveText}>Save & use</Text>
-                </Pressable>
-              </View>
+  }
+  return <SafeAreaView edges={['bottom']} style={styles.screen}>
+    <StatusBar style={focused ? 'light' : 'dark'} />
+    <ParamountHeader onCart={() => navigation.navigate('Cart')} />
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+        <View style={[styles.hero, { paddingTop: insets.top + 88 }]}>
+          <AtmosphereVideo variant="delivery" />
+          <LinearGradient pointerEvents="none" colors={['rgba(15,12,9,0.2)', 'rgba(15,12,9,0.05)', '#19130F']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Back" accessibilityRole="button" style={styles.back} onPress={() => navigation.goBack()}><Ionicons name="arrow-back" size={22} color={colors.onDark} /></Pressable>
+          <Text accessibilityRole="header" style={styles.title}>Delivery</Text>
+        </View>
+        <View style={styles.panelWrap}>
+          <View style={styles.panel}>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image accessible={false} source={require('../../../../assets/paramount/walnut-grain.webp')} resizeMode="repeat" style={styles.grain} /><View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,15,11,0.4)' }]} /></View>
+            <View style={styles.chips}>
+              {(['Home', 'Work', 'Other'] as const).map(option => {
+                const selected = option === 'Other' ? custom : label === option;
+                return <Pressable key={option} accessibilityRole="radio" aria-checked={selected} accessibilityState={{ checked: selected }} style={[styles.chip, selected && styles.selected]} onPress={() => setLabel(option)}>
+                  <View style={[styles.chipIcon, selected && styles.selectedIcon]}><Ionicons name={option === 'Home' ? 'home-outline' : option === 'Work' ? 'briefcase-outline' : 'location-outline'} size={23} color={selected ? '#241A12' : '#C6A77E'} /></View>
+                  <Text style={[styles.chipText, selected && styles.selectedText]}>{option}</Text>
+                  <View style={[styles.selectionLine, selected && styles.activeLine]} />
+                </Pressable>;
+              })}
             </View>
-          ) : (
-            <Pressable
-              style={styles.addAddress}
-              onPress={() => setAdding(true)}
-            >
-              <Ionicons
-                name="add"
-                size={20}
-                color={colors.primary}
-              />
-
-              <Text style={styles.addAddressText}>
-                Add new address
-              </Text>
+            <View style={styles.fields}>
+              {custom && <TextInput accessibilityLabel="Address label" placeholder="Address name" placeholderTextColor="#BDA98F" value={label} onChangeText={setLabel} maxLength={80} style={[styles.nameInput, attempted && !label.trim() && styles.invalid]} />}
+              {attempted && !label.trim() && <Text accessibilityRole="alert" style={styles.error}>Enter an address name.</Text>}
+              <View style={styles.addressLabel}><Ionicons name="navigate-outline" size={17} color={colors.gold} /><Text style={styles.caption}>DELIVER TO</Text></View>
+              <TextInput accessibilityLabel="Full delivery address" placeholder={'Street address\nArea, city'} placeholderTextColor="#BDA98F" textContentType="fullStreetAddress" autoComplete="street-address" value={value} onChangeText={setValue} multiline maxLength={500} style={[styles.addressInput, attempted && !value.trim() && styles.invalid]} />
+              {attempted && !value.trim() && <Text accessibilityRole="alert" style={styles.error}>Enter your delivery address.</Text>}
+              <Pressable accessibilityRole="button" accessibilityLabel={pin ? 'Update delivery pin to my current location' : 'Use my current location'} accessibilityState={{ busy: locating }} disabled={locating} style={[styles.locate, pin && styles.locatePinned, attempted && pinRequired && !pin && styles.invalid]} onPress={locate}>
+                {locating ? <ActivityIndicator color={colors.gold} /> : <Ionicons name={pin ? 'checkmark-circle' : 'locate-outline'} size={20} color={colors.gold} />}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.locateText}>{locating ? 'Finding you…' : pin ? 'Location pinned' : 'Use my current location'}</Text>
+                  <Text style={styles.locateDetail}>{pin ? (pin.accuracyMeters ? `Accurate to about ${Math.round(pin.accuracyMeters)} m · tap to update` : 'Tap to update') : 'So your driver and nearest branch can find you'}</Text>
+                </View>
+              </Pressable>
+              {!!locationError && <Text accessibilityRole="alert" style={styles.error}>{locationError}</Text>}
+              {attempted && pinRequired && !pin && !locationError && <Text accessibilityRole="alert" style={styles.error}>Pin your location so the driver can find you.</Text>}
+            </View>
+            <Pressable accessibilityRole="button" style={styles.save} onPress={save}>
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#38271B' }]} />
+              <Text style={styles.saveText}>Use address</Text><View style={styles.arrow}><Ionicons name="arrow-forward" size={21} color="#241A12" /></View>
             </Pressable>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
 }
-
-/** Tells the customer how trustworthy the GPS fix is, with a retry. */
-function GpsQuality({
-  fix,
-  onRetry,
-}: {
-  fix: CurrentLocation;
-  onRetry: () => void;
-}) {
-  const meters = fix.accuracyMeters;
-  const rough = fix.approximate || meters === null || meters > 150;
-
-  return (
-    <View style={[styles.gpsBox, rough && styles.gpsBoxWarning]}>
-      <Ionicons
-        name={rough ? 'warning-outline' : 'checkmark-circle-outline'}
-        size={18}
-        color={rough ? '#B54708' : '#067647'}
-      />
-      <View style={styles.flex}>
-        <Text style={styles.gpsHint}>
-          {fix.approximate
-            ? 'Only approximate location is allowed, so this may be kilometres off. In phone Settings > Apps > Expo Go > Location, turn on "Use precise location", then retry.'
-            : rough
-              ? `GPS is still rough (about ${meters ? Math.round(meters) : '?'} m). Step outside or near a window and retry.`
-              : `Pinned to within about ${Math.round(meters ?? 0)} m.`}{' '}
-          Check the street above and correct it if needed.
-        </Text>
-        <Pressable hitSlop={8} onPress={onRetry}>
-          <Text style={styles.gpsRetry}>Retry GPS</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-
-  flex: {
-    flex: 1,
-  },
-
-  header: {
-    height: 64,
-    paddingHorizontal: spacing.xl,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  content: {
-    padding: spacing.xl,
-    paddingBottom: 40,
-  },
-
-  heading: {
-    fontSize: 26,
-    lineHeight: 32,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  description: {
-    marginTop: 7,
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.textSecondary,
-  },
-
-  currentLocationButton: {
-    marginTop: 22,
-    height: 54,
-    borderRadius: radius.lg,
-    backgroundColor: colors.black,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-
-  currentLocationText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-
-  disabled: {
-    opacity: 0.7,
-  },
-
-  gpsChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-
-  gpsBox: {
-    flexDirection: 'row',
-    gap: 8,
-    padding: 10,
-    borderRadius: radius.lg,
-    backgroundColor: '#ECFDF3',
-  },
-
-  gpsBoxWarning: {
-    backgroundColor: '#FFFAEB',
-  },
-
-  gpsHint: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.text,
-  },
-
-  gpsRetry: {
-    marginTop: 6,
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-
-  list: {
-    marginTop: 18,
-    gap: 12,
-  },
-
-  addressCard: {
-    minHeight: 82,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  selectedCard: {
-    borderColor: colors.primary,
-  },
-
-  icon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FFF0EA',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  selectedIcon: {
-    backgroundColor: colors.primary,
-  },
-
-  addressContent: {
-    flex: 1,
-    marginHorizontal: 12,
-  },
-
-  addressLabel: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  address: {
-    marginTop: 4,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-
-  removeButton: {
-    marginRight: 12,
-  },
-
-  addAddress: {
-    minHeight: 52,
-    marginTop: 18,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-  },
-
-  addAddressText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-
-  form: {
-    marginTop: 18,
-    padding: 16,
-    gap: 10,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  formTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  input: {
-    height: 50,
-    paddingHorizontal: 14,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-    color: colors.text,
-    fontSize: 14,
-  },
-
-  areaLabel: {
-    marginTop: 4,
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  areaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-
-  areaChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-
-  areaChipActive: {
-    backgroundColor: colors.black,
-    borderColor: colors.black,
-  },
-
-  areaChipText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  areaChipTextActive: {
-    color: '#FFFFFF',
-  },
-
-  formButtons: {
-    marginTop: 6,
-    flexDirection: 'row',
-    gap: 10,
-  },
-
-  formButton: {
-    flex: 1,
-    height: 48,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  cancelButton: {
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-
-  cancelText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.text,
-  },
-
-  saveButton: {
-    backgroundColor: colors.black,
-  },
-
-  saveText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
+  screen: { flex: 1, backgroundColor: '#19130F' }, scroll: { paddingBottom: 30 },
+  hero: { height: 300, paddingHorizontal: 26, backgroundColor: '#19130F', overflow: 'hidden' },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#C6A77E70', borderRadius: 22, backgroundColor: 'rgba(19,16,13,0.5)' },
+  title: { position: 'absolute', left: 28, bottom: 61, fontFamily: fonts.heading, fontSize: 42, color: colors.onDark, letterSpacing: -0.6 },
+  panelWrap: { marginTop: -35, paddingHorizontal: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  panel: { backgroundColor: '#302116', borderRadius: 22, borderWidth: 1, borderColor: '#A5885D80', overflow: 'hidden', padding: 22, boxShadow: '0px 16px 35px rgba(0,0,0,0.24)' },
+  grain: { width: '100%', height: '100%', opacity: 0.32 },
+  chips: { flexDirection: 'row', gap: 12, marginBottom: 20 },
+  chip: { flex: 1, minHeight: 100, alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 12, backgroundColor: '#1B140F80', borderWidth: 1, borderColor: '#AD90632B', paddingTop: 13, paddingBottom: 10 },
+  selected: { backgroundColor: '#74553638', borderColor: '#C6A77E90' },
+  chipIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  selectedIcon: { backgroundColor: '#C6A77E' },
+  chipText: { fontFamily: fonts.medium, fontSize: 12, color: '#BDA98F' }, selectedText: { color: '#FFF4DF' },
+  selectionLine: { width: 18, height: 2, borderRadius: 1, backgroundColor: 'transparent' }, activeLine: { backgroundColor: '#C6A77E' },
+  fields: { paddingTop: 8, gap: 13, marginBottom: 24 },
+  caption: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.7, color: '#D5BD98' }, addressLabel: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  nameInput: { minHeight: 46, paddingVertical: 10, borderBottomWidth: 1, borderColor: '#AD906370', fontFamily: fonts.medium, fontSize: 15, color: colors.onDark },
+  addressInput: { minHeight: 100, paddingVertical: 10, borderBottomWidth: 1, borderColor: '#AD906370', fontFamily: fonts.body, fontSize: 17, lineHeight: 27, color: colors.onDark, textAlignVertical: 'top' },
+  locate: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: '#AD906370', backgroundColor: '#1B140F80' },
+  locatePinned: { borderColor: '#C6A77E90', backgroundColor: '#74553638' },
+  locateText: { fontFamily: fonts.bold, fontSize: 14, color: '#FFF4DF' },
+  locateDetail: { fontFamily: fonts.body, fontSize: 12, color: '#BDA98F', marginTop: 2 },
+  invalid: { borderColor: '#F4A383' }, error: { fontFamily: fonts.medium, fontSize: 12, color: '#F4A383' },
+  save: { minHeight: 60, paddingLeft: 20, paddingRight: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 12, borderWidth: 1, borderColor: '#BDA074', backgroundColor: '#302116', overflow: 'hidden', boxShadow: 'inset 0px 1px 0px rgba(255,239,209,0.14)' },
+  saveText: { fontFamily: fonts.bold, fontSize: 15, color: '#FFF4DF', letterSpacing: 0.2 }, arrow: { width: 38, height: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#C6A77E' },
 });

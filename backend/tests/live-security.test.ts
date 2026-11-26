@@ -651,3 +651,89 @@ test('audit records exist for every protected business action exercised', async 
   const { data: visibleToAdmin } = await dbAs(f.admin.token).from('audit_logs').select('id').in('actor_user_id', f.users);
   assert.ok((visibleToAdmin ?? []).length > 0, 'admin cannot read audit logs');
 });
+
+// ---------------------------------------------------------------------------
+// Customer app (Paramount UI) integration
+// ---------------------------------------------------------------------------
+
+async function postOrder(token: string, body: unknown, idempotencyKey?: string) {
+  const response = await fetch(`${base}/orders`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, replayed: response.headers.get('Idempotent-Replayed'), body: await response.json() as any };
+}
+
+test('customer app: branch list includes public map position for routed branches', async () => {
+  const result = await api('GET', '/branches');
+  assert.equal(result.status, 200);
+  const cht = result.body.data.find((branch: any) => branch.code === CHT);
+  assert.equal(cht.latitude, CHT_COORDS.latitude);
+  assert.equal(cht.longitude, CHT_COORDS.longitude);
+  assert.ok(cht.service_radius_km > 0);
+});
+
+test('customer app: public branch menu returns dishes with category, department and variants', async () => {
+  const result = await api('GET', `/branches/${CHT}/menu`);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const item = result.body.data.find((entry: any) => entry.name === ITEM);
+  assert.ok(item, `${ITEM} should be on the Chikwanha menu`);
+  for (const key of ['id', 'price', 'available', 'category', 'department', 'menu_variants']) assert.ok(key in item, `menu item has ${key}`);
+  assert.ok(!('branch_id' in item), 'internal branch id is not exposed');
+  assert.equal((await api('GET', '/branches/NOT-A-BRANCH/menu')).status, 404);
+});
+
+test('customer app: a retried order with the same Idempotency-Key is created only once', async () => {
+  const key = `rls-${RUN}-retry`;
+  const body = {
+    branchCode: CHT,
+    orderType: 'delivery',
+    deliveryAddress: 'RLS idempotency street, Chikwanha',
+    deliveryLatitude: CHT_COORDS.latitude,
+    deliveryLongitude: CHT_COORDS.longitude,
+    paymentMethod: 'cash',
+    items: [{ itemName: ITEM, quantity: 1, unitPrice: 0 }],
+  };
+  const first = await postOrder(f.custA.token, body, key);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const retry = await postOrder(f.custA.token, body, key);
+  assert.equal(retry.status, 201);
+  assert.equal(retry.replayed, 'true');
+  assert.equal(retry.body.data.order_number, first.body.data.order_number);
+  const rows = await must(service.from('orders').select('id').eq('delivery_address', body.deliveryAddress), 'orders by address') as any[];
+  assert.equal(rows.length, 1, 'only one order row was written');
+  // Another customer reusing the same key gets their own order, not customer A's.
+  const other = await postOrder(f.custB.token, { ...body, deliveryAddress: 'RLS idempotency street B' }, key);
+  assert.equal(other.status, 201, JSON.stringify(other.body));
+  assert.notEqual(other.body.data.order_number, first.body.data.order_number);
+  assert.equal(other.replayed, null);
+});
+
+test('customer app: a chosen branch must deliver to the pinned address', async () => {
+  const result = await postOrder(f.custA.token, {
+    branchCode: CHT,
+    orderType: 'delivery',
+    deliveryAddress: 'RLS far away, Bulawayo',
+    deliveryLatitude: -20.15,
+    deliveryLongitude: 28.58,
+    paymentMethod: 'cash',
+    items: [{ itemName: ITEM, quantity: 1, unitPrice: 0 }],
+  });
+  assert.equal(result.status, 400);
+  assert.equal(result.body.success, false);
+});
+
+test('customer app: an unknown or foreign variant id is refused, not priced by the client', async () => {
+  const result = await postOrder(f.custA.token, {
+    branchCode: CHT,
+    orderType: 'pickup',
+    paymentMethod: 'cash',
+    items: [{ itemName: ITEM, variantId: '00000000-0000-0000-0000-000000000000', quantity: 1, unitPrice: 0.01 }],
+  });
+  assert.equal(result.status, 400, JSON.stringify(result.body));
+});

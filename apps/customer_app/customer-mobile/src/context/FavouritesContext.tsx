@@ -1,71 +1,44 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAuth } from './AuthContext';
 
-const STORAGE_KEY = 'signatures.customer.favourites';
+export type Favourite = { key: string; name: string; price: string; image: string; menuItemId?: string };
 
-/** Favourite ids for the restaurant card. */
-export const RESTAURANT_FAVOURITE_ID = 'restaurant:signatures';
-
-type FavouritesContextValue = {
-  favourites: string[];
-  isFavourite: (id: string) => boolean;
-  toggleFavourite: (id: string) => void;
+type Value = {
+  favourites: Favourite[];
+  isFavourite: (name: string) => boolean;
+  toggle: (item: Omit<Favourite, 'key'>) => void;
 };
 
-const FavouritesContext =
-  createContext<FavouritesContextValue | undefined>(undefined);
+const Context = createContext<Value | null>(null);
+const keyFor = (name: string) => name.trim().toLocaleLowerCase();
 
-/** Favourite dishes, kept on this phone (works for guests too). */
+/** Favourite dishes, kept on this device per customer. Keyed by dish name so they survive menu reloads. */
 export function FavouritesProvider({ children }: { children: ReactNode }) {
-  const [favourites, setFavourites] = useState<string[]>([]);
-
+  const { customer } = useAuth();
+  const storageKey = customer ? `signatures:favourites:${customer.id}` : null;
+  const [favourites, setFavourites] = useState<Favourite[]>([]);
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((stored) => {
-        if (!stored) return;
-        const parsed: unknown = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          setFavourites(parsed.filter((id) => typeof id === 'string'));
-        }
-      })
-      .catch((error) => console.warn('Could not load favourites:', error));
-  }, []);
-
-  const toggleFavourite = (id: string) => {
-    setFavourites((current) => {
-      const next = current.includes(id)
-        ? current.filter((value) => value !== id)
-        : [...current, id];
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(
-        (error) => console.warn('Could not save favourites:', error),
-      );
+    setFavourites([]);
+    if (!storageKey) return;
+    let live = true;
+    void AsyncStorage.getItem(storageKey).then(raw => { if (live && raw) setFavourites(JSON.parse(raw) as Favourite[]); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [storageKey]);
+  const toggle = useCallback((item: Omit<Favourite, 'key'>) => {
+    setFavourites(current => {
+      const key = keyFor(item.name);
+      const next = current.some(entry => entry.key === key) ? current.filter(entry => entry.key !== key) : [{ ...item, key }, ...current];
+      if (storageKey) void AsyncStorage.setItem(storageKey, JSON.stringify(next)).catch(() => undefined);
       return next;
     });
-  };
-
-  return (
-    <FavouritesContext.Provider
-      value={{
-        favourites,
-        isFavourite: (id) => favourites.includes(id),
-        toggleFavourite,
-      }}
-    >
-      {children}
-    </FavouritesContext.Provider>
-  );
+  }, [storageKey]);
+  const value = useMemo(() => ({ favourites, toggle, isFavourite: (name: string) => favourites.some(entry => entry.key === keyFor(name)) }), [favourites, toggle]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 export function useFavourites() {
-  const context = useContext(FavouritesContext);
-  if (!context) {
-    throw new Error('useFavourites must be used inside FavouritesProvider');
-  }
-  return context;
+  const value = useContext(Context);
+  if (!value) throw new Error('FavouritesProvider is required.');
+  return value;
 }

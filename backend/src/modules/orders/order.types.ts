@@ -1,6 +1,7 @@
 export type CreateOrderItemInput = {
   menuItemId?: string;
   itemName: string;
+  variantId?: string;
   variantName?: string;
   quantity: number;
   unitPrice: number;

@@ -24,6 +24,7 @@ type SignUpInput = {
 type AuthContextValue = {
   customer: Customer | null;
   loading: boolean;
+  startPreview: () => void;
   signIn: (
     email: string,
     password: string,
@@ -60,9 +61,8 @@ export function AuthProvider({
           setCustomer(restoredCustomer);
         }
       } catch (error) {
-        // Not fatal: the customer simply continues browsing as a guest.
-        console.warn(
-          'Could not restore saved login; continuing as guest:',
+        console.error(
+          'Failed to restore customer session:',
           error,
         );
 
@@ -109,11 +109,17 @@ export function AuthProvider({
     setCustomer(null);
   };
 
+  const startPreview = () => {
+    if (process.env.EXPO_PUBLIC_UI_PREVIEW !== '1') return;
+    setCustomer({ id: 'ui-preview', profileId: 'ui-preview', email: null, phone: null, fullName: 'UI preview' });
+  };
+
   return (
     <AuthContext.Provider
       value={{
         customer,
         loading,
+        startPreview,
         signIn,
         signUp,
         signOut,
