@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { supabase as systemDb } from '../../database/supabase.js';
+
 import type { AuthenticatedDriver } from '../../middleware/driverAuth.js';
 import {
   canDriverTransitionDelivery,
@@ -629,4 +631,80 @@ export async function getDriverCompletedDeliveries(
     driver,
     deliveries: deliveries ?? [],
   };
+}
+
+/**
+ * Branch staff hand a ready delivery order straight to one of their own
+ * online, free drivers (instead of waiting for a driver to accept it).
+ * Staff have no database grant on drivers or delivery assignment, so this
+ * runs with the server client, always scoped to the branch taken from the
+ * verified staff session.
+ */
+export async function assignDriver(orderNumber: string, driverId: string, branchId: string) {
+  const { data: order, error: orderError } = await systemDb
+    .from('orders')
+    .select('id, order_number, order_type, status, delivery_address')
+    .eq('order_number', orderNumber)
+    .eq('branch_id', branchId)
+    .maybeSingle();
+  if (orderError || !order) throw new Error('Order not found');
+  if (order.order_type !== 'delivery') throw new Error('Only delivery orders need a driver');
+  if (!['ready', 'awaiting_driver'].includes(order.status)) throw new Error('The order must be ready before a driver is assigned');
+  if (!order.delivery_address) throw new Error('Delivery address is missing');
+
+  const { data: driver, error: driverError } = await systemDb
+    .from('drivers')
+    .select('id, full_name, driver_code, branch_id, is_online, status')
+    .eq('id', driverId)
+    .eq('branch_id', branchId)
+    .maybeSingle();
+  if (driverError || !driver) throw new Error('Driver not found at this branch');
+  if (!driver.is_online || driver.status !== 'available') throw new Error(`${driver.full_name} is not online and free`);
+
+  const now = new Date().toISOString();
+  const { data: existing, error: existingError } = await systemDb
+    .from('deliveries')
+    .select('id, driver_id, status')
+    .eq('order_id', order.id)
+    .maybeSingle();
+  if (existingError) throw new Error(`Failed to check delivery: ${existingError.message}`);
+
+  let delivery;
+  if (existing) {
+    if (existing.driver_id || existing.status !== 'awaiting_driver') throw new Error('A driver already has this delivery');
+    const { data, error } = await systemDb
+      .from('deliveries')
+      .update({ driver_id: driver.id, status: 'heading_to_restaurant', accepted_at: now })
+      .eq('id', existing.id)
+      .eq('status', 'awaiting_driver')
+      .is('driver_id', null)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(`Failed to assign driver: ${error.message}`);
+    if (!data) throw new Error('A driver accepted this delivery a moment ago');
+    delivery = data;
+  } else {
+    const { data, error } = await systemDb
+      .from('deliveries')
+      .insert({
+        order_id: order.id,
+        driver_id: driver.id,
+        status: 'heading_to_restaurant',
+        delivery_address: order.delivery_address,
+        driver_earnings: 2.5,
+        accepted_at: now,
+      })
+      .select()
+      .single();
+    if (error || !data) throw new Error(`Failed to assign driver: ${error?.message ?? 'Unknown error'}`);
+    delivery = data;
+  }
+
+  const { error: driverUpdateError } = await systemDb.from('drivers').update({ status: 'delivering' }).eq('id', driver.id);
+  if (driverUpdateError) throw new Error(`Failed to update driver: ${driverUpdateError.message}`);
+
+  const { error: orderUpdateError } = await systemDb.from('orders').update({ status: 'driver_assigned' }).eq('id', order.id);
+  if (orderUpdateError) throw new Error(`Failed to update order: ${orderUpdateError.message}`);
+
+  return { delivery, driver: { id: driver.id, fullName: driver.full_name, driverCode: driver.driver_code }, order: { ...order, status: 'driver_assigned' } };
 }

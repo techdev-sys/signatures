@@ -38,7 +38,7 @@ app.use(cors({
     callback(new ApiHttpError(403, 'Origin is not allowed', true));
   },
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Branch-Code'],
   maxAge: 86400,
 }));
 app.use(express.json({ limit: '100kb', strict: true }));

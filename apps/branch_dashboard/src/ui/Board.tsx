@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { money } from '../operations/api';
-import { runAction } from './actions';
+import { assignDriver, runAction } from './actions';
 import type { Action } from './actions';
 import type { Delivery, Driver, Order } from '../operations/api';
 import { ConfirmAction, Drawer, HoldButton } from './controls';
@@ -81,6 +81,23 @@ export function ServiceBoard({ soundOn, onSync }: { soundOn: boolean; onSync: (s
         }
     }, [orders, team, markSeen]);
 
+    const assign = useCallback(async (order: Order, driverId: string) => {
+        markSeen(order.id);
+        setBusyId(order.id);
+        setNotice('');
+        try {
+            await assignDriver(order, driverId);
+            const name = (team.data?.drivers ?? []).find(d => d.id === driverId)?.full_name;
+            setNotice(`${shortCode(order.order_number)} assigned to ${name ?? 'the driver'}.`);
+        }
+        catch (e) { setNotice((e as Error).message); }
+        finally {
+            setBusyId(null);
+            void orders.load();
+            void team.load();
+        }
+    }, [orders, team, markSeen]);
+
     const open = active.find(o => o.id === openId) ?? null;
     const drivers = team.data?.drivers ?? [];
     const online = drivers.filter(d => d.is_online);
@@ -122,7 +139,7 @@ export function ServiceBoard({ soundOn, onSync }: { soundOn: boolean; onSync: (s
                 })}
             </div>
             {notice && <div className="toast" role="status"><span>{notice}</span><button className="text-button" onClick={() => setNotice('')}>Dismiss</button></div>}
-            {open && <OrderPanel order={open} drivers={drivers} now={now} busy={busyId === open.id || stale} onClose={() => setOpenId(null)} onAction={action => void act(open, action)} />}
+            {open && <OrderPanel order={open} drivers={drivers} now={now} busy={busyId === open.id || stale} onClose={() => setOpenId(null)} onAction={action => void act(open, action)} onAssign={driverId => void assign(open, driverId)} />}
         </section>
     );
 }
@@ -174,7 +191,7 @@ function Ticket({ order, now, unseen, busy, onOpen, onAction }: { order: Order; 
 
 /* ---------- order details panel ---------- */
 
-export function OrderPanel({ order, drivers, now, busy = false, readOnly = false, onClose, onAction }: { order: Order; drivers: Driver[]; now: number; busy?: boolean; readOnly?: boolean; onClose: () => void; onAction?: (a: Action) => void }) {
+export function OrderPanel({ order, drivers, now, busy = false, readOnly = false, onClose, onAction, onAssign }: { order: Order; drivers: Driver[]; now: number; busy?: boolean; readOnly?: boolean; onClose: () => void; onAction?: (a: Action) => void; onAssign?: (driverId: string) => void }) {
     const delivery = deliveryOf(order);
     const driver = delivery?.driver_id ? drivers.find(d => d.id === delivery.driver_id) : undefined;
     const driverName = delivery?.drivers?.full_name ?? driver?.full_name;
@@ -211,6 +228,15 @@ export function OrderPanel({ order, drivers, now, busy = false, readOnly = false
                             ? <p><strong>{driverName}</strong> · {stageOf(order) === 'driver_here' ? 'at the counter' : stageOf(order) === 'driver_collected' ? 'collected' : order.status === 'on_the_way' ? 'on the way' : order.status === 'delivered' ? 'delivered' : 'on the way in'}</p>
                             : <p>{order.status === 'ready' ? 'Not requested yet' : 'Waiting for a driver to accept'}</p>}
                         {driver?.phone && <a className="call-link" href={`tel:${driver.phone.replace(/\s/g, '')}`}>Call {driver.phone}</a>}
+                        {!readOnly && onAssign && !driverName && ['ready', 'awaiting_driver'].includes(order.status) && (() => {
+                            const free = drivers.filter(d => d.is_online && d.status === 'available');
+                            return <div className="assign-list">
+                                <span className="label">Assign a driver</span>
+                                {free.length === 0
+                                    ? <p className="muted small">No drivers are online and free at this branch.</p>
+                                    : free.map(d => <button key={d.id} className="assign-driver" disabled={busy} onClick={() => onAssign(d.id)}><strong>{d.full_name}</strong><span>{d.driver_code}</span><span className="assign-go">Assign</span></button>)}
+                            </div>;
+                        })()}
                         {stageOf(order) === 'driver_here' && <p className="match-hint">Match the code <strong>{shortCode(order.order_number)}</strong> with the driver before handing over.</p>}
                     </section>
                 )}

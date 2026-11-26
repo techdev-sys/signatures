@@ -83,6 +83,11 @@ export const requestDriverSchema = z.strictObject({
   orderNumber: identifier,
 });
 
+export const assignDriverSchema = z.strictObject({
+  orderNumber: identifier,
+  driverId: z.uuid(),
+});
+
 export const branchAvailabilitySchema = z.strictObject({
   isOpen: z.boolean().optional(),
   acceptingOrders: z.boolean().optional(),

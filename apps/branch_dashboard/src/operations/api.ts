@@ -24,6 +24,9 @@ export type Identity = {
     role: 'staff' | 'driver';
     branch: Branch;
     email: string;
+    /** Demo super admin: can switch between every branch. */
+    superAdmin?: boolean;
+    branches?: { code: string; name: string; is_open: boolean }[];
 };
 export type MenuItem = {
     id: string;
@@ -100,6 +103,13 @@ export type Delivery = {
 };
 export const baseUrl = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api').replace(/\/$/, '');
 let session: Session | null = null;
+/** Branch a super admin is working in; sent as X-Branch-Code. Ignored for normal staff. */
+let branchCode: string | null = localStorage.getItem('branch.superCode');
+export const setBranchCode = (code: string | null) => {
+    branchCode = code;
+    if (code) localStorage.setItem('branch.superCode', code);
+    else localStorage.removeItem('branch.superCode');
+};
 let onExpired = () => { };
 let refresh: Promise<void> | null = null;
 export const setExpiredHandler = (handler: () => void) => { onExpired = handler; };
@@ -142,7 +152,7 @@ type Envelope<T> = { data: T; count?: number };
 async function staff<T>(path: string, body?: unknown, method = 'GET', retry = true): Promise<Envelope<T>> {
     const response = await request(`${baseUrl}/staff${path}`, {
         method,
-        headers: { Authorization: `Bearer ${session?.accessToken ?? ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        headers: { Authorization: `Bearer ${session?.accessToken ?? ''}`, ...(branchCode ? { 'X-Branch-Code': branchCode } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (response.status === 401 && retry && session) {
@@ -242,8 +252,17 @@ export async function api<T>(path: string, body?: unknown, method = 'GET'): Prom
     const out = (data: unknown, count?: number) => ({ data: data as T, count });
 
     if (route === '/me') {
-        const { data } = await staff<{ email: string; branch: ApiBranch }>('/auth/me');
-        return out({ role: 'staff', email: data.email, branch: toBranch(data.branch) } satisfies Identity);
+        type Me = { email: string; branch: ApiBranch; superAdmin?: boolean; branches?: Identity['branches'] };
+        let me: Me;
+        try { me = (await staff<Me>('/auth/me')).data; }
+        catch (e) {
+            // A remembered super-admin branch that no longer exists: fall back to the default.
+            if (!branchCode) throw e;
+            setBranchCode(null);
+            me = (await staff<Me>('/auth/me')).data;
+        }
+        if (!me.superAdmin && branchCode) setBranchCode(null);
+        return out({ role: 'staff', email: me.email, branch: toBranch(me.branch), superAdmin: me.superAdmin === true, branches: me.branches } satisfies Identity);
     }
 
     if (route === '/orders' && method === 'GET') {
@@ -263,9 +282,13 @@ export async function api<T>(path: string, body?: unknown, method = 'GET'): Prom
         return out(list.slice(page * PAGE, page * PAGE + PAGE), list.length);
     }
 
-    const action = route.match(/^\/orders\/([^/]+)\/(status|dispatch)$/);
+    const action = route.match(/^\/orders\/([^/]+)\/(status|dispatch|assign)$/);
     if (action) {
         const orderNumber = decodeURIComponent(action[1]);
+        if (action[2] === 'assign') {
+            const { data } = await staff('/deliveries/assign', { orderNumber, driverId: input.driverId }, 'POST');
+            return out(data);
+        }
         if (action[2] === 'dispatch') {
             const { data } = await staff('/deliveries/request', { orderNumber }, 'POST');
             return out(data);

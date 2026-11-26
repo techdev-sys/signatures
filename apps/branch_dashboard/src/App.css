@@ -326,3 +326,14 @@ label { display: grid; gap: 6px; font-size: 14px; font-weight: 700; color: var(-
 @media (prefers-reduced-motion: reduce) {
   .switch-track, .switch-knob { transition: none; }
 }
+
+/* Demo super admin: branch switcher and direct driver assignment */
+.branch-switch { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.branch-switch-tag { font-size: 10px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: #C6A77E; }
+select.topbar-branch { appearance: none; padding: 0 26px 0 0; border: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23C6A77E' stroke-width='2'/%3E%3C/svg%3E") no-repeat right center; cursor: pointer; }
+select.topbar-branch option { color: #30251C; font-family: system-ui, sans-serif; font-size: 15px; }
+.assign-list { display: grid; gap: 8px; margin-top: 10px; }
+.assign-driver { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line, #CFC0A8); border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.assign-driver:hover:not(:disabled) { background: rgba(198,167,126,.16); }
+.assign-driver span { color: var(--text-2, #78604A); font-size: 13px; }
+.assign-driver .assign-go { color: var(--text, #30251C); font-weight: 700; }

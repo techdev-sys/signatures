@@ -28,7 +28,42 @@ export type BranchStaffRequest = Request & {
   staffBranch: StaffBranch;
   accessToken: string;
   staffDb: SupabaseClient;
+  /** Demo super admin working on behalf of a branch chosen per request. */
+  staffIsSuperAdmin: boolean;
 };
+
+/**
+ * Demo "super admin": an owner/admin account flagged super_admin in
+ * app_metadata (only settable with the service key). It can open the branch
+ * dashboard for any branch, chosen with the X-Branch-Code header. Branch
+ * database policies only know staff roles, so its requests use the server
+ * client; every staff query is still filtered to the chosen branch.
+ */
+export function isSuperAdmin(user: User) {
+  const role = user.app_metadata?.role;
+  return user.app_metadata?.super_admin === true && (role === 'owner' || role === 'admin');
+}
+
+const BRANCH_FIELDS = 'id, name, code, address, city, phone, is_open, accepting_orders';
+
+export async function loadSuperAdminBranch(branchCode: string | undefined) {
+  const query = supabase.from('branches').select(BRANCH_FIELDS);
+  const { data, error } = branchCode
+    ? await query.eq('code', branchCode).maybeSingle()
+    : await query.order('is_open', { ascending: false }).order('name').limit(1).maybeSingle();
+
+  if (error || !data) {
+    throw new Error('That branch could not be found');
+  }
+
+  return data as StaffBranch;
+}
+
+export async function listAllBranches() {
+  const { data, error } = await supabase.from('branches').select('code, name, is_open').order('name');
+  if (error) throw new Error(`Failed to load branches: ${error.message}`);
+  return data ?? [];
+}
 
 export function getBranchStaffRole(user: User) {
   const role = user.app_metadata?.role;
@@ -92,6 +127,25 @@ export async function requireBranchStaffAuth(
     });
   }
 
+  if (isSuperAdmin(user)) {
+    try {
+      const header = req.header('x-branch-code')?.trim();
+      const staffRequest = req as BranchStaffRequest;
+      staffRequest.staffUser = user;
+      staffRequest.staffRole = 'branch_manager';
+      staffRequest.staffBranch = await loadSuperAdminBranch(header || undefined);
+      staffRequest.accessToken = accessToken;
+      staffRequest.staffDb = supabase;
+      staffRequest.staffIsSuperAdmin = true;
+      return next();
+    } catch (branchError) {
+      return res.status(404).json({
+        success: false,
+        message: branchError instanceof Error ? branchError.message : 'Branch not found',
+      });
+    }
+  }
+
   const role = getBranchStaffRole(user);
 
   if (!role) {
@@ -109,6 +163,7 @@ export async function requireBranchStaffAuth(
     staffRequest.staffBranch = branch;
     staffRequest.accessToken = accessToken;
     staffRequest.staffDb = createUserSupabaseClient(accessToken);
+    staffRequest.staffIsSuperAdmin = false;
     next();
   } catch (branchError) {
     return res.status(403).json({

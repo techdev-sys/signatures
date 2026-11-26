@@ -10,12 +10,14 @@ import {
   branchAvailabilitySchema,
   menuItemSchema,
   refreshSessionSchema,
+  assignDriverSchema,
   requestDriverSchema,
   signInSchema,
   staffOrderStatusSchema,
   updateMenuItemSchema,
 } from '../../security/schemas.js';
 import {
+  assignStaffDriverController,
   createStaffMenuItemController,
   getCurrentStaffController,
   listStaffMenuController,
@@ -43,5 +45,6 @@ staffRouter.get('/menu', listStaffMenuController);
 staffRouter.post('/menu', requireBranchManager, validateBody(menuItemSchema), createStaffMenuItemController);
 staffRouter.patch('/menu/:menuItemId', requireBranchManager, validateBody(updateMenuItemSchema), updateStaffMenuItemController);
 staffRouter.post('/deliveries/request', validateBody(requestDriverSchema), requestStaffDriverController);
+staffRouter.post('/deliveries/assign', validateBody(assignDriverSchema), assignStaffDriverController);
 staffRouter.get('/drivers', listStaffDriversController);
 staffRouter.patch('/branch', requireBranchManager, validateBody(branchAvailabilitySchema), updateStaffBranchController);

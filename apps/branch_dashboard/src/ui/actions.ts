@@ -4,6 +4,11 @@ import { shortCode } from './lib';
 
 export type Action = 'accept' | 'reject' | 'ready' | 'dispatch' | 'cancel' | 'handover';
 
+/** Hands a ready delivery straight to one free driver at this branch. */
+export async function assignDriver(order: Order, driverId: string) {
+    await api(`/orders/${encodeURIComponent(order.order_number)}/assign`, { driverId }, 'POST');
+}
+
 /** Calls the API for one action. "Ready" on a delivery also requests a driver. */
 export async function runAction(order: Order, action: Action): Promise<string | null> {
     const number = encodeURIComponent(order.order_number);

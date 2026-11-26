@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import {
   getBranchStaffRequest,
 } from '../../middleware/branchStaffAuth.js';
-import { requestDriver } from '../deliveries/delivery.service.js';
+import { assignDriver, requestDriver } from '../deliveries/delivery.service.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import {
   createBranchMenuItem,
@@ -61,7 +61,8 @@ export async function refreshStaffController(req: Request, res: Response) {
 
 export async function getCurrentStaffController(req: Request, res: Response) {
   const { staffUser } = getBranchStaffRequest(req);
-  return res.status(200).json({ success: true, data: await serializeStaff(staffUser) });
+  const { staffBranch } = getBranchStaffRequest(req);
+  return res.status(200).json({ success: true, data: await serializeStaff(staffUser, staffBranch) });
 }
 
 export async function signOutStaffController(req: Request, res: Response) {
@@ -210,5 +211,24 @@ export async function updateStaffBranchController(req: Request, res: Response) {
     });
   } catch (error) {
     return res.status(400).json({ success: false, message: message(error, 'Failed to update branch') });
+  }
+}
+
+export async function assignStaffDriverController(req: Request, res: Response) {
+  try {
+    const { staffBranch, staffUser, staffRole } = getBranchStaffRequest(req);
+    const result = await assignDriver(String(req.body.orderNumber), String(req.body.driverId), staffBranch.id);
+    await recordAuditEvent(req, {
+      actorUserId: staffUser.id,
+      actorRole: staffRole,
+      branchId: staffBranch.id,
+      action: 'delivery.assigned',
+      entityType: 'delivery',
+      entityId: result.delivery.id,
+      metadata: { orderNumber: req.body.orderNumber, driverId: req.body.driverId },
+    });
+    return res.status(200).json({ success: true, message: 'Driver assigned', data: result });
+  } catch (error) {
+    return res.status(400).json({ success: false, message: message(error, 'Failed to assign driver') });
   }
 }

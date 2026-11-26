@@ -75,10 +75,11 @@ const f = {
 let base = '';
 let server: ReturnType<typeof app.listen>;
 
-async function api(method: string, path: string, token?: string, body?: unknown) {
+async function api(method: string, path: string, token?: string, body?: unknown, extraHeaders: Record<string, string> = {}) {
   const response = await fetch(`${base}${path}`, {
     method,
     headers: {
+      ...extraHeaders,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
@@ -520,6 +521,58 @@ test('workflow: admin branches, orders and deliveries lists', async () => {
   const deliveries = await api('GET', '/admin/deliveries?period=month', f.admin.token);
   assert.equal(deliveries.status, 200, JSON.stringify(deliveries.body));
   assert.ok(deliveries.body.data.some((d: any) => d.id === f.orderBDelivery.deliveryId && d.orderNumber === f.orderBDelivery.number), 'seeded delivery missing from admin deliveries');
+});
+
+test('workflow: demo super admin works every branch and assigns drivers', async () => {
+  await createAuthUser('super-admin', { role: 'owner', super_admin: true }, 'RLS Test Super Admin');
+  const branchSignIn = await api('POST', '/staff/auth/sign-in', undefined, { email: email('super-admin'), password: PASSWORD });
+  assert.equal(branchSignIn.status, 200, JSON.stringify(branchSignIn.body));
+  assert.equal(branchSignIn.body.data.user.superAdmin, true);
+  assert.ok(branchSignIn.body.data.user.branches.some((b: any) => b.code === CBD), 'super admin branch list missing');
+  const token = branchSignIn.body.data.session.accessToken as string;
+  assert.equal((await api('POST', '/admin/auth/sign-in', undefined, { email: email('super-admin'), password: PASSWORD })).status, 200, 'super admin refused by admin sign-in');
+
+  const cbd = { 'X-Branch-Code': CBD };
+  const cht = { 'X-Branch-Code': CHT };
+  assert.equal((await api('GET', '/staff/auth/me', token, undefined, cbd)).body.data.branch.code, CBD);
+  assert.equal((await api('GET', '/staff/auth/me', token, undefined, cht)).body.data.branch.code, CHT);
+  assert.equal((await api('GET', '/staff/auth/me', token, undefined, { 'X-Branch-Code': 'NOPE-000' })).status, 404);
+  const cbdOrders = await api('GET', '/staff/orders', token, undefined, cbd);
+  assert.ok(cbdOrders.body.data.some((o: any) => o.order_number === f.orderB.number), 'super admin cannot see CBD orders');
+
+  // The header is ignored for everyone else: plain staff stay in their own branch.
+  const managerMe = await api('GET', '/staff/auth/me', f.chtManager.token, undefined, cbd);
+  assert.equal(managerMe.body.data.branch.code, CHT, 'branch manager switched branch with a header');
+  const managerOrders = await api('GET', '/staff/orders', f.chtManager.token, undefined, cbd);
+  assert.ok(!managerOrders.body.data.some((o: any) => o.order_number === f.orderB.number), 'branch manager read another branch via header');
+  assert.equal((await api('GET', '/staff/auth/me', f.admin.token, undefined, cbd)).status, 403, 'plain admin opened the branch dashboard');
+
+  // Direct driver assignment.
+  const order = await insertOrder({ customer_id: f.custB.profileId, branch_id: f.branch[CBD], order_type: 'delivery', status: 'preparing', delivery_address: 'RLS assign address' });
+  const notReady = await api('POST', '/staff/deliveries/assign', token, { orderNumber: order.order_number, driverId: f.driverC.driverId }, cbd);
+  assert.equal(notReady.status, 400, 'assigned a driver before the order was ready');
+  await must(service.from('orders').update({ status: 'ready' }).eq('id', order.id), 'mark ready');
+  const wrongBranch = await api('POST', '/staff/deliveries/assign', token, { orderNumber: order.order_number, driverId: f.driverA.driverId }, cbd);
+  assert.equal(wrongBranch.status, 400, 'assigned a Chikwanha driver to a CBD order');
+  assert.equal((await api('POST', '/staff/deliveries/assign', f.chtManager.token, { orderNumber: order.order_number, driverId: f.driverC.driverId })).status, 400, 'Chikwanha manager assigned a CBD order');
+
+  try {
+    const assigned = await api('POST', '/staff/deliveries/assign', token, { orderNumber: order.order_number, driverId: f.driverC.driverId }, cbd);
+    assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
+    const delivery = await must(service.from('deliveries').select('driver_id, status').eq('order_id', order.id).single(), 'read delivery') as any;
+    assert.equal(delivery.driver_id, f.driverC.driverId);
+    assert.equal(delivery.status, 'heading_to_restaurant');
+    assert.equal((await serviceRow('orders', order.id)).status, 'driver_assigned');
+    assert.equal((await serviceRow('drivers', f.driverC.driverId)).status, 'delivering');
+    const active = await api('GET', '/deliveries/active', f.driverC.token);
+    assert.ok(JSON.stringify(active.body).includes(order.order_number), 'assigned job missing from the driver app');
+    const again = await api('POST', '/staff/deliveries/assign', token, { orderNumber: order.order_number, driverId: f.driverC.driverId }, cbd);
+    assert.equal(again.status, 400, 'assigned the same delivery twice');
+  } finally {
+    await service.from('deliveries').delete().eq('order_id', order.id);
+    await service.from('orders').update({ status: 'cancelled' }).eq('id', order.id);
+    await service.from('drivers').update({ status: 'available', is_online: true }).eq('id', f.driverC.driverId);
+  }
 });
 
 // ---------------------------------------------------------------------------

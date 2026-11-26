@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, clearSession, setExpiredHandler, signOut } from './operations/api';
+import { api, clearSession, setBranchCode, setExpiredHandler, signOut } from './operations/api';
 import type { Branch, Identity } from './operations/api';
 import { ServiceBoard } from './ui/Board';
 import { Switch } from './ui/controls';
@@ -15,10 +15,10 @@ export default function App() {
     const [message, setMessage] = useState('');
     useEffect(() => setExpiredHandler(() => { setIdentity(null); setMessage('Your session expired. Sign in again.'); }), []);
     if (!identity) return <SignIn notice={message} onSignedIn={id => { setMessage(''); setIdentity(id); }} />;
-    return <Workspace identity={identity} setBranch={branch => setIdentity({ ...identity, branch })} onSignOut={() => { void signOut(); clearSession(); setIdentity(null); }} />;
+    return <Workspace key={identity.branch.code} identity={identity} setBranch={branch => setIdentity({ ...identity, branch })} onSwitch={setIdentity} onSignOut={() => { void signOut(); clearSession(); setBranchCode(null); setIdentity(null); }} />;
 }
 
-function Workspace({ identity, setBranch, onSignOut }: { identity: Identity; setBranch: (b: Branch) => void; onSignOut: () => void }) {
+function Workspace({ identity, setBranch, onSwitch, onSignOut }: { identity: Identity; setBranch: (b: Branch) => void; onSwitch: (identity: Identity) => void; onSignOut: () => void }) {
     const [view, setView] = useState<View>('Service');
     const [soundOn, setSoundOn] = useState(() => readStore('branch.sound', true));
     const [audioOk, setAudioOk] = useState(soundReady());
@@ -55,13 +55,30 @@ function Workspace({ identity, setBranch, onSignOut }: { identity: Identity; set
         finally { setPauseBusy(false); }
     }
 
+    const [switching, setSwitching] = useState(false);
+    async function switchBranch(code: string) {
+        const previous = branch.code;
+        setSwitching(true);
+        setPauseError('');
+        setBranchCode(code);
+        try { onSwitch((await api<Identity>('/me')).data); }
+        catch (e) { setBranchCode(previous); setPauseError((e as Error).message); setSwitching(false); }
+    }
+
     const offline = !!sync.error && sync.updated > 0;
     const paused = !branch.accepting_orders;
 
     return (
         <div className={`app ${paused ? 'is-paused' : ''}`}>
             <header className="topbar">
-                <p className="topbar-branch">{branchLabel(branch.name)}</p>
+                {identity.superAdmin && identity.branches?.length
+                    ? <label className="branch-switch">
+                        <span className="branch-switch-tag">Super admin</span>
+                        <select className="topbar-branch" value={branch.code} disabled={switching} aria-label="Branch" onChange={e => void switchBranch(e.target.value)}>
+                            {identity.branches.map(b => <option key={b.code} value={b.code}>{branchLabel(b.name)}{b.is_open ? '' : ' (closed)'}</option>)}
+                        </select>
+                    </label>
+                    : <p className="topbar-branch">{branchLabel(branch.name)}</p>}
                 <nav className="topbar-nav" aria-label="Sections">
                     {views.map(v => <button key={v} className={view === v ? 'active' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{v}</button>)}
                 </nav>

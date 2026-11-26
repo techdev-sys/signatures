@@ -6,7 +6,11 @@ import {
 } from '../../database/supabase.js';
 import {
   getBranchStaffRole,
+  isSuperAdmin,
+  listAllBranches,
   loadAssignedBranch,
+  loadSuperAdminBranch,
+  type StaffBranch,
 } from '../../middleware/branchStaffAuth.js';
 
 function serializeSession(session: Session) {
@@ -17,7 +21,22 @@ function serializeSession(session: Session) {
   };
 }
 
-export async function serializeStaff(user: User) {
+export async function serializeStaff(user: User, branch?: StaffBranch) {
+  if (isSuperAdmin(user)) {
+    return {
+      id: user.id,
+      email: user.email ?? '',
+      fullName:
+        typeof user.user_metadata?.full_name === 'string'
+          ? user.user_metadata.full_name
+          : 'Super Admin',
+      role: 'branch_manager' as const,
+      superAdmin: true,
+      branches: await listAllBranches(),
+      branch: branch ?? await loadSuperAdminBranch(undefined),
+    };
+  }
+
   const role = getBranchStaffRole(user);
 
   if (!role) {
