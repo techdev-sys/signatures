@@ -1,6 +1,14 @@
 ﻿import { MenuPage } from './features/menu/MenuPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { DriversPage } from './features/drivers/DriversPage';
+import { StaffLogin } from './features/auth/StaffLogin';
+import {
+  restoreStaff,
+  signOutStaff,
+  updateBranchAvailability,
+  type StaffBranch,
+  type StaffUser,
+} from './services/staffApi';
 import {
   Bell,
   Bike,
@@ -9,6 +17,7 @@ import {
   Clock3,
   History,
   LayoutDashboard,
+  LogOut,
   Menu as MenuIcon,
   PackageCheck,
   ReceiptText,
@@ -20,7 +29,7 @@ import {
   X,
 } from 'lucide-react';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import './App.css';
 
 type NavItem =
@@ -118,12 +127,20 @@ function StatusBadge({
   );
 }
 
-function App() {
+function BranchDashboard({
+  staff,
+  onSignedOut,
+}: {
+  staff: StaffUser;
+  onSignedOut: () => void;
+}) {
   const [activePage, setActivePage] =
     useState<NavItem>('Overview');
 
   const [sidebarOpen, setSidebarOpen] =
     useState(false);
+  const [branch, setBranch] =
+    useState<StaffBranch>(staff.branch);
 
   const selectPage = (page: NavItem) => {
     setActivePage(page);
@@ -174,10 +191,12 @@ function App() {
             <span className="branch-label">
               CURRENT BRANCH
             </span>
-            <strong>Signatures Bulawayo</strong>
+            <strong>{branch.name}</strong>
             <span className="online">
               <span />
-              Open for orders
+              {branch.is_open && branch.accepting_orders
+                ? 'Open for orders'
+                : 'Not accepting orders'}
             </span>
           </div>
         </div>
@@ -232,14 +251,31 @@ function App() {
           </button>
 
           <div className="user-card">
-            <div className="avatar">BM</div>
-
-            <div className="user-info">
-              <strong>Branch Manager</strong>
-              <span>Manager account</span>
+            <div className="avatar">
+              {staff.fullName
+                .split(' ')
+                .slice(0, 2)
+                .map((part) => part[0])
+                .join('')
+                .toUpperCase()}
             </div>
 
-            <ChevronRight size={17} />
+            <div className="user-info">
+              <strong>{staff.fullName}</strong>
+              <span>
+                {staff.role === 'branch_manager'
+                  ? 'Branch manager'
+                  : 'Branch staff'}
+              </span>
+            </div>
+
+            <button
+              className="staff-signout"
+              aria-label="Sign out"
+              onClick={onSignedOut}
+            >
+              <LogOut size={17} />
+            </button>
           </div>
         </div>
       </aside>
@@ -283,7 +319,16 @@ function App() {
 
         <div className="page">
           {activePage === 'Overview' && (
-            <Overview />
+            <Overview
+              branch={branch}
+              onAvailabilityChange={async (acceptingOrders) => {
+                try {
+                  setBranch(await updateBranchAvailability(acceptingOrders));
+                } catch (error) {
+                  window.alert(error instanceof Error ? error.message : 'Could not update branch availability');
+                }
+              }}
+            />
           )}
 
           {activePage === 'Orders' && (
@@ -310,7 +355,13 @@ function App() {
   );
 }
 
-function Overview() {
+function Overview({
+  branch,
+  onAvailabilityChange,
+}: {
+  branch: StaffBranch;
+  onAvailabilityChange: (acceptingOrders: boolean) => Promise<void>;
+}) {
   return (
     <>
       <section className="welcome">
@@ -322,7 +373,7 @@ function Overview() {
           <h1>
             Good afternoon,
             <br />
-            Signatures Bulawayo.
+            {branch.name}.
           </h1>
 
           <p>
@@ -493,14 +544,20 @@ function Overview() {
             <div className="restaurant-status">
               <div>
                 <strong>
-                  Accepting orders
+                  {branch.accepting_orders ? 'Accepting orders' : 'Orders paused'}
                 </strong>
                 <span>
-                  Customers can place new orders
+                  {branch.accepting_orders
+                    ? 'Customers can place new orders'
+                    : 'Customers cannot place new orders'}
                 </span>
               </div>
 
-              <button className="toggle">
+              <button
+                className={`toggle ${branch.accepting_orders ? '' : 'toggle-off'}`}
+                aria-pressed={branch.accepting_orders}
+                onClick={() => void onAvailabilityChange(!branch.accepting_orders)}
+              >
                 <span />
               </button>
             </div>
@@ -566,6 +623,47 @@ function ComingSoon({
         workspace next.
       </p>
     </div>
+  );
+}
+
+function App() {
+  const [staff, setStaff] = useState<StaffUser | null>(null);
+  const [restoring, setRestoring] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void restoreStaff().then((restored) => {
+      if (!cancelled) {
+        setStaff(restored);
+        setRestoring(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (restoring) {
+    return (
+      <main className="staff-auth-shell">
+        <p>Restoring secure session...</p>
+      </main>
+    );
+  }
+
+  if (!staff) {
+    return <StaffLogin onSignedIn={setStaff} />;
+  }
+
+  return (
+    <BranchDashboard
+      staff={staff}
+      onSignedOut={() => {
+        void signOutStaff().finally(() => setStaff(null));
+      }}
+    />
   );
 }
 

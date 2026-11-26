@@ -1,4 +1,9 @@
-import { supabase } from '../../database/supabase.js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { supabase as systemDb } from '../../database/supabase.js';
+import {
+  recommendBranchForOrder,
+} from '../branches/branchAssignment.service.js';
+import { assertBranchOrderTransition } from '../../security/stateTransitions.js';
 
 import type {
   CreateOrderInput,
@@ -16,27 +21,68 @@ function calculateItemTotal(item: CreateOrderItemInput) {
   return item.unitPrice * item.quantity;
 }
 
-export async function createOrder(input: CreateOrderInput) {
+function normaliseItemName(value: string) {
+  return value.trim().toLocaleLowerCase();
+}
+
+export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
   // ---------------------------------------------------------
   // 1. Find branch
   // ---------------------------------------------------------
 
-  const { data: branch, error: branchError } = await supabase
-    .from('branches')
-    .select('id, name, code, is_open, accepting_orders')
-    .eq('code', input.branchCode)
-    .single();
+  let branch: {
+    id: string;
+    name: string;
+    code: string;
+  };
 
-  if (branchError || !branch) {
-    throw new Error('Branch not found');
-  }
+  if (input.orderType === 'delivery') {
+    if (
+      typeof input.deliveryLatitude !== 'number' ||
+      typeof input.deliveryLongitude !== 'number'
+    ) {
+      throw new Error(
+        'Delivery coordinates are required',
+      );
+    }
 
-  if (!branch.is_open) {
-    throw new Error('Branch is currently closed');
-  }
+    const recommendation =
+      await recommendBranchForOrder(
+        {
+          latitude: input.deliveryLatitude,
+          longitude: input.deliveryLongitude,
+        },
+        input.items,
+      );
 
-  if (!branch.accepting_orders) {
-    throw new Error('Branch is not accepting orders');
+    branch = recommendation.selected;
+  } else {
+    if (!input.branchCode) {
+      throw new Error(
+        'A branch is required for pickup orders',
+      );
+    }
+
+    const { data: pickupBranch, error: branchError } =
+      await db
+        .from('branches')
+        .select('id, name, code, is_open, accepting_orders')
+        .eq('code', input.branchCode)
+        .single();
+
+    if (branchError || !pickupBranch) {
+      throw new Error('Branch not found');
+    }
+
+    if (!pickupBranch.is_open) {
+      throw new Error('Branch is currently closed');
+    }
+
+    if (!pickupBranch.accepting_orders) {
+      throw new Error('Branch is not accepting orders');
+    }
+
+    branch = pickupBranch;
   }
 
   // ---------------------------------------------------------
@@ -57,11 +103,48 @@ export async function createOrder(input: CreateOrderInput) {
     }
   }
 
+  // Re-check the selected branch immediately before creating the order.
+  // Customer-submitted prices and menu IDs are not authoritative.
+  const { data: branchMenu, error: menuError } = await db
+    .from('menu_items')
+    .select('id, name, price, is_available')
+    .eq('branch_id', branch.id)
+    .eq('is_available', true);
+
+  if (menuError) {
+    throw new Error(`Failed to validate menu: ${menuError.message}`);
+  }
+
+  const availableItemByName = new Map(
+    (branchMenu ?? []).map((item) => [
+      normaliseItemName(item.name),
+      item,
+    ]),
+  );
+  const resolvedItems: CreateOrderItemInput[] = input.items.map((item) => {
+    const menuItem = availableItemByName.get(
+      normaliseItemName(item.itemName),
+    );
+
+    if (!menuItem) {
+      throw new Error(
+        `${item.itemName} is sold out at ${branch.name}`,
+      );
+    }
+
+    return {
+      ...item,
+      menuItemId: menuItem.id,
+      itemName: menuItem.name,
+      unitPrice: Number(menuItem.price),
+    };
+  });
+
   // ---------------------------------------------------------
   // 3. Calculate totals
   // ---------------------------------------------------------
 
-  const subtotal = input.items.reduce(
+  const subtotal = resolvedItems.reduce(
     (total, item) => total + calculateItemTotal(item),
     0,
   );
@@ -79,7 +162,7 @@ export async function createOrder(input: CreateOrderInput) {
   // 4. Create order
   // ---------------------------------------------------------
 
-  const { data: order, error: orderError } = await supabase
+  const { data: order, error: orderError } = await db
     .from('orders')
     .insert({
       order_number: orderNumber,
@@ -122,7 +205,7 @@ export async function createOrder(input: CreateOrderInput) {
   // 5. Create order items
   // ---------------------------------------------------------
 
-  const orderItems = input.items.map((item) => ({
+  const orderItems = resolvedItems.map((item) => ({
     order_id: order.id,
 
     menu_item_id: item.menuItemId ?? null,
@@ -138,14 +221,14 @@ export async function createOrder(input: CreateOrderInput) {
     total_price: calculateItemTotal(item),
   }));
 
-  const { data: createdItems, error: itemsError } = await supabase
+  const { data: createdItems, error: itemsError } = await db
     .from('order_items')
     .insert(orderItems)
     .select();
 
   if (itemsError) {
     // Prevent leaving an empty order behind if item creation fails.
-    await supabase
+    await systemDb
       .from('orders')
       .delete()
       .eq('id', order.id);
@@ -168,8 +251,8 @@ export async function createOrder(input: CreateOrderInput) {
   };
 }
 
-export async function getBranchOrders(branchCode: string) {
-  const { data: branch, error: branchError } = await supabase
+export async function getBranchOrders(branchCode: string, db: SupabaseClient) {
+  const { data: branch, error: branchError } = await db
     .from('branches')
     .select('id, name, code')
     .eq('code', branchCode)
@@ -179,7 +262,7 @@ export async function getBranchOrders(branchCode: string) {
     throw new Error('Branch not found');
   }
 
-  const { data: orders, error: ordersError } = await supabase
+  const { data: orders, error: ordersError } = await db
     .from('orders')
     .select(`
       id,
@@ -238,6 +321,8 @@ export async function getBranchOrders(branchCode: string) {
 export async function updateOrderStatus(
   orderNumber: string,
   status: string,
+  branchId: string,
+  db: SupabaseClient,
 ) {
   const allowedStatuses = [
     'confirmed',
@@ -257,23 +342,31 @@ export async function updateOrderStatus(
   }
 
   const { data: existingOrder, error: findError } =
-    await supabase
+    await db
       .from('orders')
       .select(`
         id,
         order_number,
         status,
+        order_type,
         branch_id
       `)
       .eq('order_number', orderNumber)
+      .eq('branch_id', branchId)
       .single();
 
   if (findError || !existingOrder) {
     throw new Error('Order not found');
   }
 
+  assertBranchOrderTransition(
+    existingOrder.order_type,
+    existingOrder.status,
+    status,
+  );
+
   const { data: updatedOrder, error: updateError } =
-    await supabase
+    await db
       .from('orders')
       .update({
         status,
@@ -296,8 +389,9 @@ export async function updateOrderStatus(
 export async function getOrderTracking(
   orderNumber: string,
   customerId: string,
+  db: SupabaseClient,
 ) {
-  const { data: order, error } = await supabase
+  const { data: order, error } = await db
     .from('orders')
     .select(`
       id,
@@ -360,8 +454,9 @@ export async function getOrderTracking(
 
 export async function getCustomerOrders(
   customerId: string,
+  db: SupabaseClient,
 ) {
-  const { data: orders, error } = await supabase
+  const { data: orders, error } = await db
     .from('orders')
     .select(`
       id,

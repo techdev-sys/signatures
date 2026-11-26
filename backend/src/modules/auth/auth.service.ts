@@ -7,22 +7,21 @@ import {
   createServerSupabaseClient,
   supabase,
 } from '../../database/supabase.js';
+import {
+  getOrCreateCustomerProfile,
+  type CustomerProfile,
+} from './customerProfile.service.js';
 
-function serializeUser(user: User) {
-  const metadata = user.user_metadata ?? {};
-
+function serializeUser(
+  user: User,
+  profile: CustomerProfile,
+) {
   return {
     id: user.id,
-    email: user.email ?? null,
-    phone:
-      user.phone ??
-      (typeof metadata.phone === 'string'
-        ? metadata.phone
-        : null),
-    fullName:
-      typeof metadata.full_name === 'string'
-        ? metadata.full_name
-        : user.email?.split('@')[0] ?? 'Customer',
+    profileId: profile.id,
+    email: profile.email,
+    phone: profile.phone,
+    fullName: profile.fullName,
   };
 }
 
@@ -60,8 +59,12 @@ export async function signUpCustomer(input: {
     throw new Error('Failed to create customer account');
   }
 
+  const profile = await getOrCreateCustomerProfile(
+    data.user,
+  );
+
   return {
-    user: serializeUser(data.user),
+    user: serializeUser(data.user, profile),
     session: data.session
       ? serializeSession(data.session)
       : null,
@@ -86,8 +89,12 @@ export async function signInCustomer(
     );
   }
 
+  const profile = await getOrCreateCustomerProfile(
+    data.user,
+  );
+
   return {
-    user: serializeUser(data.user),
+    user: serializeUser(data.user, profile),
     session: serializeSession(data.session),
   };
 }
@@ -107,14 +114,22 @@ export async function refreshCustomerSession(
     );
   }
 
+  const profile = await getOrCreateCustomerProfile(
+    data.user,
+  );
+
   return {
-    user: serializeUser(data.user),
+    user: serializeUser(data.user, profile),
     session: serializeSession(data.session),
   };
 }
 
-export function getCustomerProfile(user: User) {
-  return serializeUser(user);
+export async function getCustomerProfile(
+  user: User,
+) {
+  const profile = await getOrCreateCustomerProfile(user);
+
+  return serializeUser(user, profile);
 }
 
 export async function signOutCustomer(

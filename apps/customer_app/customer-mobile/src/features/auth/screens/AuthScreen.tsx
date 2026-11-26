@@ -5,7 +5,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,15 +13,33 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '../../../components/ui/Pressable';
+
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+
 import { useAuth } from '../../../context/AuthContext';
+import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { colors, radius, spacing } from '../../../theme/theme';
 
 type Mode = 'sign-in' | 'sign-up';
+type Props = NativeStackScreenProps<RootStackParamList, 'Auth'>;
 
-export function AuthScreen() {
+export function AuthScreen({ navigation, route }: Props) {
   const { signIn, signUp } = useAuth();
+  const next = route.params?.next;
   const [mode, setMode] =
-    useState<Mode>('sign-in');
+    useState<Mode>(route.params?.mode ?? 'sign-in');
+
+  /** Close the modal, continuing to where the customer was heading. */
+  const finish = () => {
+    if (next) {
+      navigation.replace(next);
+    } else if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('MainTabs');
+    }
+  };
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -70,9 +87,12 @@ export function AuthScreen() {
             'Check your email, confirm your account, then return here to log in.',
           );
           setMode('sign-in');
+        } else {
+          finish();
         }
       } else {
         await signIn(email.trim(), password);
+        finish();
       }
     } catch (error) {
       Alert.alert(
@@ -98,6 +118,23 @@ export function AuthScreen() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}
         >
+          <Pressable
+            style={styles.closeButton}
+            accessibilityLabel="Close"
+            hitSlop={10}
+            onPress={() =>
+              navigation.canGoBack()
+                ? navigation.goBack()
+                : navigation.navigate('MainTabs')
+            }
+          >
+            <Ionicons
+              name="close"
+              size={22}
+              color={colors.text}
+            />
+          </Pressable>
+
           <View style={styles.brandIcon}>
             <Ionicons
               name="restaurant"
@@ -117,9 +154,11 @@ export function AuthScreen() {
           </Text>
 
           <Text style={styles.description}>
-            {isSignUp
-              ? 'Save your orders and follow every delivery from the kitchen to your door.'
-              : 'Log in to order food and see your live delivery progress.'}
+            {next === 'Checkout'
+              ? 'Your cart is saved. Log in or create an account to place your order.'
+              : isSignUp
+                ? 'Save your orders and follow every delivery from the kitchen to your door.'
+                : 'Log in to order food and see your live delivery progress.'}
           </Text>
 
           <View style={styles.form}>
@@ -258,6 +297,20 @@ const styles = StyleSheet.create({
     paddingTop: 50,
     paddingBottom: 35,
     justifyContent: 'center',
+  },
+  closeButton: {
+    position: 'absolute',
+    top: 16,
+    right: spacing.xl,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
   },
   brandIcon: {
     width: 62,

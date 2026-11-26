@@ -81,14 +81,10 @@ type BranchOrdersResponse = {
   data: ApiOrder[];
 };
 
-const API_URL = 'http://localhost:4000/api';
+import { staffFetch } from './staffApi';
 
-export async function getBranchOrders(
-  branchCode: string,
-): Promise<BranchOrdersResponse> {
-  const response = await fetch(
-    `${API_URL}/orders/branch/${branchCode}`,
-  );
+export async function getBranchOrders(): Promise<BranchOrdersResponse> {
+  const response = await staffFetch('/staff/orders');
 
   const data = (await response.json()) as BranchOrdersResponse;
 
@@ -103,8 +99,8 @@ export async function updateOrderStatus(
   orderNumber: string,
   status: ApiOrderStatus,
 ) {
-  const response = await fetch(
-    `${API_URL}/orders/${orderNumber}/status`,
+  const response = await staffFetch(
+    `/staff/orders/${encodeURIComponent(orderNumber)}/status`,
     {
       method: 'PATCH',
 
@@ -133,8 +129,8 @@ export async function updateOrderStatus(
 export async function requestDriver(
   orderNumber: string,
 ) {
-  const response = await fetch(
-    `${API_URL}/deliveries/request`,
+  const response = await staffFetch(
+    '/staff/deliveries/request',
     {
       method: 'POST',
 

@@ -1,10 +1,9 @@
 ﻿import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,10 +11,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '../../../components/ui/Pressable';
+
 import { useCart } from '../../../context/CartContext';
 import { useCheckout } from '../../../context/CheckoutContext';
 import { useOrders } from '../../../context/OrderContext';
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
+import {
+  type BranchRecommendation,
+  recommendBranch,
+} from '../../../services/branchesApi';
 import {
   createOrder,
   getOrderTracking,
@@ -34,11 +39,73 @@ export function CheckoutScreen() {
   const { addOrder } = useOrders();
   const [submitting, setSubmitting] =
     useState(false);
+  const [branchRecommendation, setBranchRecommendation] =
+    useState<BranchRecommendation | null>(null);
+  const [branchLoading, setBranchLoading] =
+    useState(false);
+  const [branchError, setBranchError] =
+    useState<string | null>(null);
 
   const total = subtotal + DELIVERY_FEE;
 
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!address || items.length === 0) {
+      setBranchRecommendation(null);
+      setBranchError(null);
+      setBranchLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const selectedAddress = address;
+
+    async function loadRecommendation() {
+      try {
+        setBranchLoading(true);
+        setBranchError(null);
+
+        const recommendation = await recommendBranch({
+          deliveryLocation: {
+            latitude: selectedAddress.latitude,
+            longitude: selectedAddress.longitude,
+          },
+          items: items.map((item) => ({
+            itemName: item.name,
+            quantity: item.quantity,
+          })),
+        });
+
+        if (!cancelled) {
+          setBranchRecommendation(recommendation);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setBranchRecommendation(null);
+          setBranchError(
+            error instanceof Error
+              ? error.message
+              : 'Could not select a branch.',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setBranchLoading(false);
+        }
+      }
+    }
+
+    void loadRecommendation();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [address, items]);
+
   const placeOrder = async () => {
-    if (!address || !paymentMethod) {
+    if (!address || !paymentMethod || !branchRecommendation) {
       return;
     }
 
@@ -46,11 +113,13 @@ export function CheckoutScreen() {
       setSubmitting(true);
 
       const createdOrder = await createOrder({
-        branchCode: 'SIG-CHT-001',
         orderType: 'delivery',
         deliveryAddress: address.address,
+        deliveryLatitude: address.latitude,
+        deliveryLongitude: address.longitude,
         paymentMethod: paymentMethod.id,
         items: items.map((item) => ({
+          menuItemId: item.foodId,
           itemName: item.name,
           variantName: [
             item.size,
@@ -148,6 +217,46 @@ export function CheckoutScreen() {
               color={colors.textSecondary}
             />
           </Pressable>
+
+          <Text style={styles.sectionTitle}>
+            Fulfilling branch
+          </Text>
+
+          <View style={styles.card}>
+            <View style={styles.icon}>
+              <Ionicons
+                name="storefront-outline"
+                size={21}
+                color={colors.primary}
+              />
+            </View>
+
+            <View style={styles.cardContent}>
+              <Text style={styles.cardTitle}>
+                {branchLoading
+                  ? 'Finding the best branch...'
+                  : branchRecommendation?.selected.name ??
+                    'Branch unavailable'}
+              </Text>
+
+              <Text style={styles.cardDescription}>
+                {branchLoading
+                  ? 'Checking availability and delivery distance.'
+                  : branchError ??
+                    (branchRecommendation
+                      ? `${branchRecommendation.selected.distanceKm.toFixed(1)} km away - about ${branchRecommendation.selected.estimatedTravelMinutes} min travel`
+                      : 'Select an address to find a branch.')}
+              </Text>
+            </View>
+
+            {branchRecommendation && (
+              <Ionicons
+                name="checkmark-circle"
+                size={23}
+                color={colors.primary}
+              />
+            )}
+          </View>
 
           <Text style={styles.sectionTitle}>
             Delivery time
@@ -256,10 +365,20 @@ export function CheckoutScreen() {
           <Pressable
             style={[
               styles.placeOrderButton,
-              (!address || !paymentMethod || submitting) &&
+              (!address ||
+                !paymentMethod ||
+                !branchRecommendation ||
+                branchLoading ||
+                submitting) &&
                 styles.placeOrderDisabled,
             ]}
-            disabled={!address || !paymentMethod || submitting}
+            disabled={
+              !address ||
+              !paymentMethod ||
+              !branchRecommendation ||
+              branchLoading ||
+              submitting
+            }
             onPress={() => void placeOrder()}
           >
             <View>

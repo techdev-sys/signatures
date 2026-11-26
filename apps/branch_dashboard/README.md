@@ -1,75 +1,53 @@
-# React + TypeScript + Vite
+# Signatures Branch Dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Authenticated operations dashboard for Signatures branch employees.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Start the API from `backend` with `npm.cmd run dev`.
+2. Copy `.env.example` to `.env` if needed.
+3. Start this app with `npm.cmd run dev`.
 
-## React Compiler
+The browser only needs `VITE_API_URL`. Branch identity must never be placed in a Vite environment variable or accepted from a URL. The API derives it from the authenticated employee.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Staff authorization
 
-## Expanding the ESLint configuration
+Staff accounts use Supabase Auth. Authorization is stored in protected `app_metadata`:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```json
+{
+  "role": "branch_staff",
+  "branch_id": "the-branches-table-uuid"
+}
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Valid roles are `branch_staff` and `branch_manager`. The backend verifies the access token with Supabase, loads the assigned branch by `branch_id`, and scopes orders, menu items, drivers, delivery requests, and branch availability to it.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Do not put roles or branch assignments in `user_metadata`; customers can edit that metadata themselves.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Creating a staff account
 
+An authenticated owner/admin can create an employee using:
+
+```http
+POST /api/admin/staff
+Authorization: Bearer <owner-or-admin-access-token>
+Content-Type: application/json
+
+{
+  "email": "employee@signatures.co.zw",
+  "password": "a-strong-initial-password",
+  "fullName": "Employee Name",
+  "role": "branch_staff",
+  "branchCode": "YOUR-BRANCH-CODE"
+}
+```
+
+The API resolves the branch code once, stores its UUID in Supabase Auth `app_metadata`, and the employee can then use the dashboard login screen.
+
+## Verification
+
+```powershell
+npm.cmd run build
+npm.cmd run lint
 ```

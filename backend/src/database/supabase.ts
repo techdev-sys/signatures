@@ -32,5 +32,24 @@ export function createServerSupabaseClient() {
   );
 }
 
+export function createUserSupabaseClient(accessToken: string) {
+  return createClient(
+    serverSupabaseUrl,
+    serverSupabaseSecretKey,
+    {
+      global: {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    },
+  );
+}
+
 export const supabase =
   createServerSupabaseClient();

@@ -12,6 +12,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useDriverAuth } from '../../../context/DriverAuthContext';
+
 const ORANGE = '#FF5A1F';
 const BLACK = '#0B0B0F';
 const BACKGROUND = '#F7F7F8';
@@ -21,8 +23,16 @@ const GREEN = '#2E9D63';
 const RED = '#D92D20';
 
 export function ProfileScreen() {
-  const [online, setOnline] = useState(true);
+  const { account, signOut } = useDriverAuth();
+  const driver = account?.driver;
+  const [online, setOnline] = useState(driver?.is_online ?? false);
   const [notifications, setNotifications] = useState(true);
+  const initials = (driver?.full_name ?? 'Driver')
+    .split(' ')
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
 
   const handleLogout = () => {
     Alert.alert(
@@ -36,12 +46,7 @@ export function ProfileScreen() {
         {
           text: 'Log out',
           style: 'destructive',
-          onPress: () => {
-            Alert.alert(
-              'Demo mode',
-              'Authentication will be connected when we add the backend.',
-            );
-          },
+          onPress: () => void signOut(),
         },
       ],
     );
@@ -78,7 +83,7 @@ export function ProfileScreen() {
             <View style={styles.avatarWrapper}>
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>
-                  TM
+                  {initials}
                 </Text>
               </View>
 
@@ -95,11 +100,11 @@ export function ProfileScreen() {
             </View>
 
             <Text style={styles.driverName}>
-              Tawanda Moyo
+              {driver?.full_name ?? 'Driver'}
             </Text>
 
             <Text style={styles.driverId}>
-              Driver ID: DRV-001
+              Driver ID: {driver?.driver_code ?? 'Unavailable'}
             </Text>
 
             <View
@@ -137,7 +142,7 @@ export function ProfileScreen() {
 
             <View style={styles.profileStats}>
               <ProfileStat
-                value="4.9"
+                value={Number(driver?.rating ?? 0).toFixed(1)}
                 label="Rating"
                 icon="star"
               />
@@ -211,7 +216,7 @@ export function ProfileScreen() {
             <InfoRow
               icon="call-outline"
               label="Phone"
-              value="+263 77 123 4567"
+              value={driver?.phone ?? 'Not provided'}
             />
 
             <Divider />
@@ -219,7 +224,7 @@ export function ProfileScreen() {
             <InfoRow
               icon="mail-outline"
               label="Email"
-              value="tawanda@signatures.co.zw"
+              value={account?.email ?? 'Not provided'}
             />
 
             <Divider />
@@ -227,7 +232,7 @@ export function ProfileScreen() {
             <InfoRow
               icon="location-outline"
               label="Branch"
-              value="Signatures Bulawayo"
+              value="Assigned branch"
             />
           </View>
 
@@ -244,11 +249,11 @@ export function ProfileScreen() {
 
             <View style={styles.vehicleContent}>
               <Text style={styles.vehicleName}>
-                Motorbike
+                {driver?.vehicle_type ?? 'Not specified'}
               </Text>
 
               <Text style={styles.vehicleRegistration}>
-                ABC 1234
+                {driver?.vehicle_registration ?? 'Not specified'}
               </Text>
             </View>
 

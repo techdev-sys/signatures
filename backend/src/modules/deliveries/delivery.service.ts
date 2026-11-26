@@ -1,11 +1,19 @@
-import { supabase } from '../../database/supabase.js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import type { AuthenticatedDriver } from '../../middleware/driverAuth.js';
+import {
+  canDriverTransitionDelivery,
+  type DeliveryState,
+} from '../../security/stateTransitions.js';
 
 export async function requestDriver(
   orderNumber: string,
+  branchId: string,
+  db: SupabaseClient,
 ) {
   // Find the order.
   const { data: order, error: orderError } =
-    await supabase
+    await db
       .from('orders')
       .select(`
         id,
@@ -19,6 +27,7 @@ export async function requestDriver(
         total
       `)
       .eq('order_number', orderNumber)
+      .eq('branch_id', branchId)
       .single();
 
   if (orderError || !order) {
@@ -47,7 +56,7 @@ export async function requestDriver(
   const {
     data: existingDelivery,
     error: existingError,
-  } = await supabase
+  } = await db
     .from('deliveries')
     .select('*')
     .eq('order_id', order.id)
@@ -69,7 +78,7 @@ export async function requestDriver(
   const {
     data: delivery,
     error: deliveryError,
-  } = await supabase
+  } = await db
     .from('deliveries')
     .insert({
       order_id: order.id,
@@ -95,7 +104,7 @@ export async function requestDriver(
   const {
     data: updatedOrder,
     error: updateError,
-  } = await supabase
+  } = await db
     .from('orders')
     .update({
       status: 'awaiting_driver',
@@ -106,7 +115,7 @@ export async function requestDriver(
 
   if (updateError || !updatedOrder) {
     // Roll back delivery if order update fails.
-    await supabase
+    await db
       .from('deliveries')
       .delete()
       .eq('id', delivery.id);
@@ -125,28 +134,10 @@ export async function requestDriver(
 }
 
 export async function getAvailableDeliveries(
-  driverCode: string,
+  driver: AuthenticatedDriver,
+  db: SupabaseClient,
 ) {
-  // Find the driver so we know which branch they belong to.
-  const {
-    data: driver,
-    error: driverError,
-  } = await supabase
-    .from('drivers')
-    .select(`
-      id,
-      driver_code,
-      full_name,
-      branch_id,
-      is_online,
-      status
-    `)
-    .eq('driver_code', driverCode)
-    .single();
-
-  if (driverError || !driver) {
-    throw new Error('Driver not found');
-  }
+  const supabase = db;
 
   // Only show deliveries from the driver's branch.
   const {
@@ -208,28 +199,10 @@ export async function getAvailableDeliveries(
 
 export async function acceptDelivery(
   deliveryId: string,
-  driverCode: string,
+  driver: AuthenticatedDriver,
+  db: SupabaseClient,
 ) {
-  // Find driver
-  const {
-    data: driver,
-    error: driverError,
-  } = await supabase
-    .from('drivers')
-    .select(`
-      id,
-      driver_code,
-      full_name,
-      branch_id,
-      status,
-      is_online
-    `)
-    .eq('driver_code', driverCode)
-    .single();
-
-  if (driverError || !driver) {
-    throw new Error('Driver not found');
-  }
+  const supabase = db;
 
   if (!driver.is_online) {
     throw new Error(
@@ -378,26 +351,11 @@ export type DriverDeliveryStatus =
 
 export async function updateDeliveryStatus(
   deliveryId: string,
-  driverCode: string,
+  driver: AuthenticatedDriver,
   newStatus: DriverDeliveryStatus,
+  db: SupabaseClient,
 ) {
-  const {
-    data: driver,
-    error: driverError,
-  } = await supabase
-    .from('drivers')
-    .select(`
-      id,
-      driver_code,
-      full_name,
-      status
-    `)
-    .eq('driver_code', driverCode)
-    .single();
-
-  if (driverError || !driver) {
-    throw new Error('Driver not found');
-  }
+  const supabase = db;
 
   const {
     data: delivery,
@@ -424,33 +382,10 @@ export async function updateDeliveryStatus(
     );
   }
 
-  const allowedTransitions: Record<
-    string,
-    string[]
-  > = {
-    heading_to_restaurant: [
-      'arrived_at_restaurant',
-    ],
-
-    arrived_at_restaurant: [
-      'picked_up',
-    ],
-
-    picked_up: [
-      'on_the_way',
-    ],
-
-    on_the_way: [
-      'delivered',
-    ],
-  };
-
-  const allowedNextStatuses =
-    allowedTransitions[delivery.status] ?? [];
-
-  if (
-    !allowedNextStatuses.includes(newStatus)
-  ) {
+  if (!canDriverTransitionDelivery(
+    delivery.status as DeliveryState,
+    newStatus,
+  )) {
     throw new Error(
       `Cannot change delivery from ${delivery.status} to ${newStatus}`,
     );
@@ -494,7 +429,7 @@ export async function updateDeliveryStatus(
   // the driver is travelling after pickup.
   if (newStatus === 'on_the_way') {
     const { error: orderError } =
-      await supabase
+    await db
         .from('orders')
         .update({
           status: 'on_the_way',
@@ -560,27 +495,10 @@ export async function updateDeliveryStatus(
 }
 
 export async function getDriverActiveDeliveries(
-  driverCode: string,
+  driver: AuthenticatedDriver,
+  db: SupabaseClient,
 ) {
-  const {
-    data: driver,
-    error: driverError,
-  } = await supabase
-    .from('drivers')
-    .select(`
-      id,
-      driver_code,
-      full_name,
-      branch_id,
-      is_online,
-      status
-    `)
-    .eq('driver_code', driverCode)
-    .single();
-
-  if (driverError || !driver) {
-    throw new Error('Driver not found');
-  }
+  const supabase = db;
 
   const {
     data: deliveries,
@@ -648,27 +566,10 @@ export async function getDriverActiveDeliveries(
 }
 
 export async function getDriverCompletedDeliveries(
-  driverCode: string,
+  driver: AuthenticatedDriver,
+  db: SupabaseClient,
 ) {
-  const {
-    data: driver,
-    error: driverError,
-  } = await supabase
-    .from('drivers')
-    .select(`
-      id,
-      driver_code,
-      full_name,
-      branch_id,
-      is_online,
-      status
-    `)
-    .eq('driver_code', driverCode)
-    .single();
-
-  if (driverError || !driver) {
-    throw new Error('Driver not found');
-  }
+  const supabase = db;
 
   const {
     data: deliveries,

@@ -1,53 +1,43 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
+  ActivityIndicator,
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState } from 'react';
 
+import { Pressable } from '../../../components/ui/Pressable';
+import { useCart } from '../../../context/CartContext';
+import {
+  RESTAURANT_FAVOURITE_ID,
+  useFavourites,
+} from '../../../context/FavouritesContext';
+import { useMenu } from '../../../context/MenuContext';
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { colors, radius, spacing } from '../../../theme/theme';
+import {
+  foodDetailsParams,
+  MENU_CATEGORIES,
+  matchesCategory,
+  type MenuCategory,
+} from '../../menu/menuHelpers';
 
-type Navigation = NativeStackNavigationProp<RootStackParamList>;
+type Props = NativeStackScreenProps<RootStackParamList, 'Restaurant'>;
 
-const menu = [
-  {
-    id: '1',
-    name: 'Grilled Chicken',
-    description: 'Tender grilled chicken with seasonal vegetables.',
-    price: '$8.50',
-    rating: '4.8',
-    image:
-      'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: '2',
-    name: 'Classic Burger',
-    description: 'Beef patty, cheese, lettuce and our signature sauce.',
-    price: '$6.50',
-    rating: '4.7',
-    image:
-      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: '3',
-    name: 'Pepperoni Pizza',
-    description: 'Mozzarella, pepperoni and rich tomato sauce.',
-    price: '$10.00',
-    rating: '4.9',
-    image:
-      'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=80',
-  },
-];
-
-export function RestaurantScreen() {
-  const navigation = useNavigation<Navigation>();
+export function RestaurantScreen({ navigation, route }: Props) {
+  const { items, loading, error: loadError, reload } = useMenu();
+  const { isFavourite, toggleFavourite } = useFavourites();
+  const { itemCount } = useCart();
+  const [category, setCategory] = useState<MenuCategory>(
+    route.params?.category ?? 'All',
+  );
+  const menu = items.filter((item) => matchesCategory(item, category));
+  const restaurantFavourite = isFavourite(RESTAURANT_FAVOURITE_ID);
 
   return (
     <View style={styles.container}>
@@ -72,16 +62,21 @@ export function RestaurantScreen() {
             </Pressable>
 
             <View style={styles.heroRight}>
-              <Pressable style={styles.circleButton}>
+              <Pressable
+                style={styles.circleButton}
+                accessibilityLabel="Favourite restaurant"
+                onPress={() => toggleFavourite(RESTAURANT_FAVOURITE_ID)}
+              >
                 <Ionicons
-                  name="heart-outline"
+                  name={restaurantFavourite ? 'heart' : 'heart-outline'}
                   size={21}
-                  color={colors.text}
+                  color={restaurantFavourite ? colors.primary : colors.text}
                 />
               </Pressable>
 
               <Pressable
                 style={styles.circleButton}
+                accessibilityLabel="Open cart"
                 onPress={() => navigation.navigate('Cart')}
               >
                 <Ionicons
@@ -89,6 +84,11 @@ export function RestaurantScreen() {
                   size={21}
                   color={colors.text}
                 />
+                {itemCount > 0 && (
+                  <View style={styles.cartBadge}>
+                    <Text style={styles.cartBadgeText}>{itemCount}</Text>
+                  </View>
+                )}
               </Pressable>
             </View>
           </SafeAreaView>
@@ -133,41 +133,67 @@ export function RestaurantScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categories}
         >
-          {['Popular', 'Chicken', 'Burgers', 'Pizza', 'Drinks'].map(
-            (category, index) => (
+          {MENU_CATEGORIES.map(({ id }) => {
+            const active = category === id;
+            return (
               <Pressable
-                key={category}
+                key={id}
                 style={[
                   styles.categoryChip,
-                  index === 0 && styles.categoryChipActive,
+                  active && styles.categoryChipActive,
                 ]}
+                onPress={() => setCategory(id)}
               >
                 <Text
                   style={[
                     styles.categoryText,
-                    index === 0 && styles.categoryTextActive,
+                    active && styles.categoryTextActive,
                   ]}
                 >
-                  {category}
+                  {id === 'All' ? 'Full menu' : id}
                 </Text>
               </Pressable>
-            ),
-          )}
+            );
+          })}
         </ScrollView>
 
         <View style={styles.menuSection}>
-          <Text style={styles.sectionTitle}>Popular dishes</Text>
+          <Text style={styles.sectionTitle}>
+            {category === 'All' ? 'Full menu' : category}
+          </Text>
 
-          {menu.map((item) => (
+          {loading && items.length === 0 ? (
+            <ActivityIndicator size="large" color={colors.primary} />
+          ) : loadError && items.length === 0 ? (
+            <View style={styles.menuMessage}>
+              <Text style={styles.menuMessageTitle}>Menu unavailable</Text>
+              <Text style={styles.menuMessageText}>{loadError}</Text>
+              <Pressable
+                style={styles.retryButton}
+                onPress={() => void reload()}
+              >
+                <Text style={styles.retryText}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : menu.length === 0 ? (
+            <View style={styles.menuMessage}>
+              <Text style={styles.menuMessageTitle}>
+                {category === 'All'
+                  ? 'Nothing available right now'
+                  : `No ${category.toLowerCase()} available right now`}
+              </Text>
+              <Text style={styles.menuMessageText}>
+                {category === 'All'
+                  ? 'Please check back shortly while our branches update availability.'
+                  : 'Try another category or view the full menu.'}
+              </Text>
+            </View>
+          ) : menu.map((item) => (
             <Pressable
               key={item.id}
               style={styles.menuCard}
               onPress={() =>
-                navigation.navigate('FoodDetails', {
-                  name: item.name,
-                  price: item.price,
-                  image: item.image,
-                })
+                navigation.navigate('FoodDetails', foodDetailsParams(item))
               }
             >
               <View style={styles.menuInfo}>
@@ -178,17 +204,27 @@ export function RestaurantScreen() {
                 </Text>
 
                 <View style={styles.menuBottom}>
-                  <Text style={styles.menuPrice}>{item.price}</Text>
+                  <Text style={styles.menuPrice}>From ${item.price.toFixed(2)}</Text>
 
                   <View style={styles.smallRating}>
                     <Ionicons name="star" size={13} color={colors.primary} />
-                    <Text style={styles.smallRatingText}>{item.rating}</Text>
+                    <Text style={styles.smallRatingText}>
+                      {item.availableBranches.length}{' '}
+                      {item.availableBranches.length === 1 ? 'branch' : 'branches'}
+                    </Text>
                   </View>
                 </View>
               </View>
 
               <View style={styles.menuImageWrapper}>
-                <Image source={{ uri: item.image }} style={styles.menuImage} />
+                <Image
+                  source={{
+                    uri:
+                      item.imageUrl ??
+                      'https://images.unsplash.com/photo-1515003197210-e0cd71810b5f?auto=format&fit=crop&w=900&q=80',
+                  }}
+                  style={styles.menuImage}
+                />
 
                 <View style={styles.addButton}>
                   <Ionicons name="add" size={22} color="#FFFFFF" />
@@ -426,5 +462,61 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  menuMessage: {
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    padding: spacing.xl,
+    alignItems: 'center',
+  },
+
+  menuMessageTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+
+  menuMessageText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 6,
+  },
+
+  retryButton: {
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.black,
+  },
+
+  retryText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+
+  cartBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  cartBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
   },
 });

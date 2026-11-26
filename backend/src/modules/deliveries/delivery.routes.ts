@@ -1,35 +1,26 @@
 import { Router } from 'express';
 
+import { requireDriverAuth } from '../../middleware/driverAuth.js';
+import { validateBody } from '../../middleware/validateRequest.js';
+import { deliveryStatusSchema } from '../../security/schemas.js';
+
 import {
   acceptDeliveryController,
   getAvailableDeliveriesController,
   getDriverActiveDeliveriesController,
   getDriverCompletedDeliveriesController,
-  requestDriverController,
   updateDeliveryStatusController,
 } from './delivery.controller.js';
 
 export const deliveryRouter = Router();
 
-deliveryRouter.post(
-  '/request',
-  requestDriverController,
-);
+deliveryRouter.use(requireDriverAuth);
 
-deliveryRouter.get(
-  '/available/:driverCode',
-  getAvailableDeliveriesController,
-);
+deliveryRouter.get('/available', getAvailableDeliveriesController);
 
-deliveryRouter.get(
-  '/driver/:driverCode/active',
-  getDriverActiveDeliveriesController,
-);
+deliveryRouter.get('/active', getDriverActiveDeliveriesController);
 
-deliveryRouter.get(
-  '/driver/:driverCode/completed',
-  getDriverCompletedDeliveriesController,
-);
+deliveryRouter.get('/completed', getDriverCompletedDeliveriesController);
 
 deliveryRouter.post(
   '/:deliveryId/accept',
@@ -38,5 +29,6 @@ deliveryRouter.post(
 
 deliveryRouter.patch(
   '/:deliveryId/status',
+  validateBody(deliveryStatusSchema),
   updateDeliveryStatusController,
 );

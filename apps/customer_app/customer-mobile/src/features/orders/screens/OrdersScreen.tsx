@@ -4,7 +4,6 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ActivityIndicator,
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,7 +11,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '../../../components/ui/Pressable';
+
+import { useAuth } from '../../../context/AuthContext';
 import { useOrders } from '../../../context/OrderContext';
+import { SignInPrompt } from '../../auth/components/SignInPrompt';
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import type { Order, OrderStatus } from '../../../types/order';
 import { colors, radius, spacing } from '../../../theme/theme';
@@ -200,11 +203,13 @@ function OrderCard({
 
 export function OrdersScreen() {
   const navigation = useNavigation<Navigation>();
+  const { customer, loading: authLoading } = useAuth();
   const {
     orders,
-    loading,
+    loading: ordersLoading,
     loadError,
   } = useOrders();
+  const loading = authLoading || ordersLoading;
 
   const activeOrders = orders.filter(
     (order) =>
@@ -247,7 +252,13 @@ export function OrdersScreen() {
           </View>
         </View>
 
-        {loading ? (
+        {!customer && !authLoading ? (
+          <SignInPrompt
+            icon="receipt-outline"
+            title="Log in to see your orders"
+            description="Browse the menu freely. Log in when you're ready to order and follow your delivery here."
+          />
+        ) : loading ? (
           <View style={styles.empty}>
             <ActivityIndicator
               size="large"

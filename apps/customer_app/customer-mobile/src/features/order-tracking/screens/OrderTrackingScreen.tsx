@@ -11,8 +11,8 @@ import { useEffect, useState } from 'react';
 
 import {
   ActivityIndicator,
+  Alert,
   AppState,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,6 +20,8 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Pressable } from '../../../components/ui/Pressable';
 
 import { useOrders } from '../../../context/OrderContext';
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
@@ -313,7 +315,35 @@ export function OrderTrackingScreen() {
             Track order
           </Text>
 
-          <Pressable style={styles.helpButton}>
+          <Pressable
+            style={styles.helpButton}
+            accessibilityLabel="Help with this order"
+            onPress={() =>
+              Alert.alert(
+                'Need help?',
+                `Order ${order.id}\n\nThis page updates automatically as the kitchen and your driver progress. If something looks wrong, refresh the status, or contact the branch and quote your order number.`,
+                [
+                  {
+                    text: 'Refresh status',
+                    onPress: () => {
+                      void refreshOrder(route.params.orderId).catch(() =>
+                        Alert.alert(
+                          'Could not refresh',
+                          'Check your connection and try again.',
+                        ),
+                      );
+                    },
+                  },
+                  {
+                    text: 'All orders',
+                    onPress: () =>
+                      navigation.navigate('MainTabs', { screen: 'Orders' }),
+                  },
+                  { text: 'Close', style: 'cancel' },
+                ],
+              )
+            }
+          >
             <Ionicons
               name="help-circle-outline"
               size={22}

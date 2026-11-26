@@ -274,9 +274,7 @@ export function OrdersPage() {
         }
 
         const response =
-          await getBranchOrders(
-            'SIG-CHT-001',
-          );
+          await getBranchOrders();
 
         if (cancelled) {
           return;

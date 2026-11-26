@@ -1,4 +1,4 @@
-﻿import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type {
   NativeStackNavigationProp,
@@ -7,7 +7,6 @@ import type {
 import { useState } from 'react';
 import {
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,59 +14,40 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '../../../components/ui/Pressable';
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { colors, radius, spacing } from '../../../theme/theme';
 import { useCart } from '../../../context/CartContext';
+import { useFavourites } from '../../../context/FavouritesContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FoodDetails'>;
 type Navigation = NativeStackNavigationProp<RootStackParamList>;
-
-const sizes = ['Small', 'Medium', 'Large'];
-
-const extras = [
-  { id: 'fries', name: 'French fries', price: 2 },
-  { id: 'salad', name: 'Fresh salad', price: 1.5 },
-  { id: 'drink', name: 'Soft drink', price: 1 },
-];
-
-const sizePrices: Record<string, number> = {
-  Small: 0,
-  Medium: 1.5,
-  Large: 3,
-};
 
 export function FoodDetailsScreen() {
   const navigation = useNavigation<Navigation>();
   const route = useRoute<Props['route']>();
 
-  const { name, price, image } = route.params;
+  const { id, name, price, image, description } = route.params;
   const { addItem } = useCart();
+  const { isFavourite, toggleFavourite } = useFavourites();
+  const favourite = isFavourite(id);
 
-  const [selectedSize, setSelectedSize] = useState('Small');
   const [quantity, setQuantity] = useState(1);
-  const [selectedExtras, setSelectedExtras] = useState<string[]>([]);
 
   const basePrice = Number(price.replace('$', ''));
-  const extrasTotal = extras
-    .filter((extra) => selectedExtras.includes(extra.id))
-    .reduce((total, extra) => total + extra.price, 0);
-  const unitPrice = basePrice + sizePrices[selectedSize] + extrasTotal;
+  const unitPrice = basePrice;
   const totalPrice = unitPrice * quantity;
 
   const handleAddToCart = () => {
-    const selectedExtraItems = extras.filter((extra) =>
-      selectedExtras.includes(extra.id),
-    );
-
     addItem({
-      id: `${name}-${selectedSize}-${selectedExtras.slice().sort().join('-')}`,
-      foodId: name,
+      id,
+      foodId: id,
       name,
       image,
       basePrice,
-      size: selectedSize,
-      sizePrice: sizePrices[selectedSize],
-      extras: selectedExtraItems,
+      size: '',
+      sizePrice: 0,
+      extras: [],
       quantity,
       unitPrice,
       totalPrice,
@@ -92,11 +72,17 @@ export function FoodDetailsScreen() {
               <Ionicons name="arrow-back" size={21} color={colors.text} />
             </Pressable>
 
-            <Pressable style={styles.circleButton}>
+            <Pressable
+              style={styles.circleButton}
+              accessibilityLabel={
+                favourite ? 'Remove from favourites' : 'Add to favourites'
+              }
+              onPress={() => toggleFavourite(id)}
+            >
               <Ionicons
-                name="heart-outline"
+                name={favourite ? 'heart' : 'heart-outline'}
                 size={22}
-                color={colors.text}
+                color={favourite ? colors.primary : colors.text}
               />
             </Pressable>
           </SafeAreaView>
@@ -122,7 +108,7 @@ export function FoodDetailsScreen() {
                 size={16}
                 color={colors.textSecondary}
               />
-              <Text style={styles.metaText}>20â€“30 min</Text>
+              <Text style={styles.metaText}>20–30 min</Text>
             </View>
 
             <View style={styles.dot} />
@@ -132,72 +118,12 @@ export function FoodDetailsScreen() {
 
           <View style={styles.divider} />
 
-          <Text style={styles.sectionTitle}>Choose your size</Text>
-
-          <View style={styles.sizeRow}>
-            {sizes.map((size) => {
-              const selected = selectedSize === size;
-
-              return (
-                <Pressable
-                  key={size}
-                  onPress={() => setSelectedSize(size)}
-                  style={[
-                    styles.sizeButton,
-                    selected && styles.sizeButtonSelected,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.sizeText,
-                      selected && styles.sizeTextSelected,
-                    ]}
-                  >
-                    {size}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
           <Text style={styles.sectionTitle}>Description</Text>
 
           <Text style={styles.description}>
-            Tender, flavourful and prepared fresh when you order. A Signatures
-            favourite made with quality ingredients and served just the way you
-            like it.
+            {description ||
+              'Prepared fresh by the selected Signatures branch when you order.'}
           </Text>
-
-          <Text style={styles.sectionTitle}>Add extras</Text>
-
-          {extras.map((extra) => {
-            const selected = selectedExtras.includes(extra.id);
-
-            return (
-              <Pressable
-                key={extra.id}
-                style={styles.extraRow}
-                onPress={() =>
-                  setSelectedExtras((current) =>
-                    selected
-                      ? current.filter((id) => id !== extra.id)
-                      : [...current, extra.id],
-                  )
-                }
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected }}
-              >
-                <View style={styles.extraLeft}>
-                  <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
-                    {selected && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}
-                  </View>
-                  <Text style={styles.extraName}>{extra.name}</Text>
-                </View>
-
-                <Text style={styles.extraPrice}>+${extra.price.toFixed(2)}</Text>
-              </Pressable>
-            );
-          })}
 
           <View style={styles.quantitySection}>
             <Text style={styles.sectionTitleNoMargin}>Quantity</Text>

@@ -1,14 +1,12 @@
 ﻿import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { NavigationContainer } from '@react-navigation/native';
 import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-} from 'react-native';
+  NavigationContainer,
+  type NavigatorScreenParams,
+} from '@react-navigation/native';
 
-import { useAuth } from '../context/AuthContext';
+import type { MenuCategory } from '../features/menu/menuHelpers';
 import { AuthScreen } from '../features/auth/screens/AuthScreen';
 import { HomeScreen } from '../features/home/screens/HomeScreen';
 import { SearchScreen } from '../features/search/screens/SearchScreen';
@@ -27,14 +25,38 @@ import { OrderTrackingScreen } from '../features/order-tracking/screens/OrderTra
 
 import { colors } from '../theme/theme';
 
+export type MainTabParamList = {
+  Home: undefined;
+  /** Optional starting filters (e.g. from the Home search box or categories). */
+  Search:
+    | {
+        query?: string;
+        category?: MenuCategory;
+        favouritesOnly?: boolean;
+        /** Changes on every navigation so repeated taps re-apply filters. */
+        requestId?: number;
+      }
+    | undefined;
+  Orders: undefined;
+  Profile: undefined;
+};
+
 export type RootStackParamList = {
-  Auth: undefined;
-  MainTabs: undefined;
-  Restaurant: undefined;
+  /** Login / sign-up modal; `next` is where to continue after signing in. */
+  Auth:
+    | {
+        mode?: 'sign-in' | 'sign-up';
+        next?: 'Checkout';
+      }
+    | undefined;
+  MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
+  Restaurant: { category?: MenuCategory } | undefined;
   FoodDetails: {
+    id: string;
     name: string;
     price: string;
     image: string;
+    description: string;
   };
   Cart: undefined;
   Checkout: undefined;
@@ -48,7 +70,7 @@ export type RootStackParamList = {
   };
 };
 
-const Tab = createBottomTabNavigator();
+const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabs() {
@@ -122,19 +144,8 @@ function MainTabs() {
 }
 
 export function AppNavigator() {
-  const { customer, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator
-          size="large"
-          color={colors.primary}
-        />
-      </View>
-    );
-  }
-
+  // Guests can browse the menu and build a cart without an account. Sign-in is
+  // only requested at checkout and on the Orders / Profile tabs (Auth modal).
   return (
     <NavigationContainer>
       <Stack.Navigator
@@ -143,46 +154,33 @@ export function AppNavigator() {
           animation: 'slide_from_right',
         }}
       >
-        {customer ? (
-          <>
-            <Stack.Screen name="MainTabs" component={MainTabs} />
-            <Stack.Screen name="Restaurant" component={RestaurantScreen} />
-            <Stack.Screen name="FoodDetails" component={FoodDetailsScreen} />
-            <Stack.Screen name="Cart" component={CartScreen} />
-            <Stack.Screen name="Checkout" component={CheckoutScreen} />
-            <Stack.Screen
-              name="OrderConfirmation"
-              component={OrderConfirmationScreen}
-            />
-            <Stack.Screen
-              name="OrderTracking"
-              component={OrderTrackingScreen}
-            />
-            <Stack.Screen
-              name="Address"
-              component={AddressScreen}
-            />
-            <Stack.Screen
-              name="Payment"
-              component={PaymentScreen}
-            />
-          </>
-        ) : (
-          <Stack.Screen name="Auth" component={AuthScreen} />
-        )}
+        <Stack.Screen name="MainTabs" component={MainTabs} />
+        <Stack.Screen name="Restaurant" component={RestaurantScreen} />
+        <Stack.Screen name="FoodDetails" component={FoodDetailsScreen} />
+        <Stack.Screen name="Cart" component={CartScreen} />
+        <Stack.Screen name="Checkout" component={CheckoutScreen} />
+        <Stack.Screen
+          name="OrderConfirmation"
+          component={OrderConfirmationScreen}
+        />
+        <Stack.Screen
+          name="OrderTracking"
+          component={OrderTrackingScreen}
+        />
+        <Stack.Screen name="Address" component={AddressScreen} />
+        <Stack.Screen name="Payment" component={PaymentScreen} />
+        <Stack.Screen
+          name="Auth"
+          component={AuthScreen}
+          options={{
+            presentation: 'modal',
+            animation: 'slide_from_bottom',
+          }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-  },
-});
 
 
 

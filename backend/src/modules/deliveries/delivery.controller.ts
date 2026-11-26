@@ -1,78 +1,29 @@
-import type {
-  Request,
-  Response,
-} from 'express';
+import type { Request, Response } from 'express';
 
+import { getDriverRequest } from '../../middleware/driverAuth.js';
+import { recordAuditEvent } from '../audit/audit.service.js';
+import { publicErrorMessage } from '../../security/errors.js';
 import {
   acceptDelivery,
   getAvailableDeliveries,
   getDriverActiveDeliveries,
   getDriverCompletedDeliveries,
-  requestDriver,
   type DriverDeliveryStatus,
   updateDeliveryStatus,
 } from './delivery.service.js';
 
-export async function requestDriverController(
-  req: Request,
-  res: Response,
-) {
-  try {
-    const { orderNumber } = req.body;
-
-    if (!orderNumber) {
-      return res.status(400).json({
-        success: false,
-        message: 'orderNumber is required',
-      });
-    }
-
-    const result =
-      await requestDriver(orderNumber);
-
-    return res.status(201).json({
-      success: true,
-      message:
-        'Driver requested successfully',
-      data: result,
-    });
-  } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Failed to request driver';
-
-    console.error(
-      'Request driver failed:',
-      error,
-    );
-
-    return res.status(400).json({
-      success: false,
-      message,
-    });
-  }
+function pathValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
 }
 
-export async function getAvailableDeliveriesController(
-  req: Request,
-  res: Response,
-) {
+function message(error: unknown, fallback: string) {
+  return publicErrorMessage(error, fallback);
+}
+
+export async function getAvailableDeliveriesController(req: Request, res: Response) {
   try {
-    const driverCode = Array.isArray(req.params.driverCode)
-      ? req.params.driverCode[0]
-      : req.params.driverCode;
-
-    if (!driverCode) {
-      return res.status(400).json({
-        success: false,
-        message: 'Driver code is required',
-      });
-    }
-
-    const result =
-      await getAvailableDeliveries(driverCode);
-
+    const { driver, driverDb } = getDriverRequest(req);
+    const result = await getAvailableDeliveries(driver, driverDb);
     return res.status(200).json({
       success: true,
       count: result.deliveries.length,
@@ -80,181 +31,74 @@ export async function getAvailableDeliveriesController(
       data: result.deliveries,
     });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Failed to load deliveries';
-
-    console.error(
-      'Failed to load available deliveries:',
-      error,
-    );
-
-    return res.status(400).json({
-      success: false,
-      message,
-    });
+    return res.status(400).json({ success: false, message: message(error, 'Failed to load deliveries') });
   }
 }
 
-export async function acceptDeliveryController(
-  req: Request,
-  res: Response,
-) {
+export async function acceptDeliveryController(req: Request, res: Response) {
   try {
-    const deliveryId = Array.isArray(req.params.deliveryId)
-      ? req.params.deliveryId[0]
-      : req.params.deliveryId;
-    const { driverCode } = req.body;
-
+    const deliveryId = pathValue(req.params.deliveryId);
     if (!deliveryId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Delivery ID is required',
-      });
+      return res.status(400).json({ success: false, message: 'Delivery ID is required' });
     }
 
-    if (!driverCode) {
-      return res.status(400).json({
-        success: false,
-        message: 'driverCode is required',
-      });
-    }
-
-    const result = await acceptDelivery(
-      deliveryId,
-      driverCode,
-    );
-
+    const { driver, driverDb, driverUser } = getDriverRequest(req);
+    const result = await acceptDelivery(deliveryId, driver, driverDb);
+    await recordAuditEvent(req, {
+      actorUserId: driverUser.id,
+      actorRole: 'driver',
+      branchId: driver.branch_id,
+      action: 'delivery.accepted',
+      entityType: 'delivery',
+      entityId: deliveryId,
+    });
     return res.status(200).json({
       success: true,
-      message:
-        'Delivery accepted successfully',
+      message: 'Delivery accepted successfully',
       data: result,
     });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Failed to accept delivery';
-
-    console.error(
-      'Accept delivery failed:',
-      error,
-    );
-
-    return res.status(400).json({
-      success: false,
-      message,
-    });
+    return res.status(400).json({ success: false, message: message(error, 'Failed to accept delivery') });
   }
 }
 
-export async function updateDeliveryStatusController(
-  req: Request,
-  res: Response,
-) {
+export async function updateDeliveryStatusController(req: Request, res: Response) {
   try {
-    const deliveryId = Array.isArray(req.params.deliveryId)
-      ? req.params.deliveryId[0]
-      : req.params.deliveryId;
-
-    const {
-      driverCode,
-      status,
-    } = req.body;
-
+    const deliveryId = pathValue(req.params.deliveryId);
     if (!deliveryId) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Delivery ID is required',
-      });
+      return res.status(400).json({ success: false, message: 'Delivery ID is required' });
     }
 
-    if (!driverCode) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'driverCode is required',
-      });
-    }
-
-    const allowedStatuses = [
-      'arrived_at_restaurant',
-      'picked_up',
-      'on_the_way',
-      'delivered',
-    ] as const;
-
-    if (
-      typeof status !== 'string' ||
-      !allowedStatuses.some(
-        (value) => value === status,
-      )
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Invalid delivery status',
-      });
-    }
-
-    const newStatus =
-      status as DriverDeliveryStatus;
-
-    const delivery =
-      await updateDeliveryStatus(
-        deliveryId,
-        driverCode,
-        newStatus,
-      );
-
+    const { driver, driverDb, driverUser } = getDriverRequest(req);
+    const delivery = await updateDeliveryStatus(
+      deliveryId,
+      driver,
+      req.body.status as DriverDeliveryStatus,
+      driverDb,
+    );
+    await recordAuditEvent(req, {
+      actorUserId: driverUser.id,
+      actorRole: 'driver',
+      branchId: driver.branch_id,
+      action: 'delivery.status_changed',
+      entityType: 'delivery',
+      entityId: deliveryId,
+      metadata: { status: req.body.status },
+    });
     return res.status(200).json({
       success: true,
-      message:
-        'Delivery status updated successfully',
+      message: 'Delivery status updated successfully',
       data: delivery,
     });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Failed to update delivery';
-
-    console.error(
-      'Delivery status update failed:',
-      error,
-    );
-
-    return res.status(400).json({
-      success: false,
-      message,
-    });
+    return res.status(400).json({ success: false, message: message(error, 'Failed to update delivery') });
   }
 }
 
-export async function getDriverActiveDeliveriesController(
-  req: Request,
-  res: Response,
-) {
+export async function getDriverActiveDeliveriesController(req: Request, res: Response) {
   try {
-    const driverCode = Array.isArray(req.params.driverCode)
-      ? req.params.driverCode[0]
-      : req.params.driverCode;
-
-    if (!driverCode) {
-      return res.status(400).json({
-        success: false,
-        message: 'Driver code is required',
-      });
-    }
-
-    const result =
-      await getDriverActiveDeliveries(
-        driverCode,
-      );
-
+    const { driver, driverDb } = getDriverRequest(req);
+    const result = await getDriverActiveDeliveries(driver, driverDb);
     return res.status(200).json({
       success: true,
       count: result.deliveries.length,
@@ -262,44 +106,14 @@ export async function getDriverActiveDeliveriesController(
       data: result.deliveries,
     });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Failed to load active deliveries';
-
-    console.error(
-      'Failed to load active deliveries:',
-      error,
-    );
-
-    return res.status(400).json({
-      success: false,
-      message,
-    });
+    return res.status(400).json({ success: false, message: message(error, 'Failed to load active deliveries') });
   }
 }
 
-export async function getDriverCompletedDeliveriesController(
-  req: Request,
-  res: Response,
-) {
+export async function getDriverCompletedDeliveriesController(req: Request, res: Response) {
   try {
-    const driverCode = Array.isArray(req.params.driverCode)
-      ? req.params.driverCode[0]
-      : req.params.driverCode;
-
-    if (!driverCode) {
-      return res.status(400).json({
-        success: false,
-        message: 'Driver code is required',
-      });
-    }
-
-    const result =
-      await getDriverCompletedDeliveries(
-        driverCode,
-      );
-
+    const { driver, driverDb } = getDriverRequest(req);
+    const result = await getDriverCompletedDeliveries(driver, driverDb);
     return res.status(200).json({
       success: true,
       count: result.deliveries.length,
@@ -307,19 +121,6 @@ export async function getDriverCompletedDeliveriesController(
       data: result.deliveries,
     });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Failed to load completed deliveries';
-
-    console.error(
-      'Failed to load completed deliveries:',
-      error,
-    );
-
-    return res.status(400).json({
-      success: false,
-      message,
-    });
+    return res.status(400).json({ success: false, message: message(error, 'Failed to load completed deliveries') });
   }
 }

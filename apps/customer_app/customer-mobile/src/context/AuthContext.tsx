@@ -60,8 +60,9 @@ export function AuthProvider({
           setCustomer(restoredCustomer);
         }
       } catch (error) {
-        console.error(
-          'Failed to restore customer session:',
+        // Not fatal: the customer simply continues browsing as a guest.
+        console.warn(
+          'Could not restore saved login; continuing as guest:',
           error,
         );
 

@@ -1,7 +1,5 @@
-import {
-  NativeModules,
-  Platform,
-} from 'react-native';
+import { API_URL } from './apiConfig';
+import { driverAuthenticatedFetch } from './driverAuthApi';
 
 export type ApiOrderItem = {
   id: string;
@@ -73,29 +71,9 @@ type AvailableDeliveriesResponse = {
   data: ApiDelivery[];
 };
 
-const configuredApiUrl =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-
-const metroScriptUrl =
-  NativeModules.SourceCode?.scriptURL as
-    | string
-    | undefined;
-
-const metroHost = metroScriptUrl?.match(
-  /^[a-z]+:\/\/([^/:]+)/i,
-)?.[1];
-
-const API_URL =
-  configuredApiUrl ??
-  (Platform.OS === 'web'
-    ? 'http://localhost:4000/api'
-    : `http://${metroHost ?? '192.168.1.7'}:4000/api`);
-
-export async function getAvailableDeliveries(
-  driverCode: string,
-): Promise<AvailableDeliveriesResponse> {
-  const response = await fetch(
-    `${API_URL}/deliveries/available/${driverCode}`,
+export async function getAvailableDeliveries(): Promise<AvailableDeliveriesResponse> {
+  const response = await driverAuthenticatedFetch(
+    `${API_URL}/deliveries/available`,
   );
 
   const data =
@@ -110,11 +88,9 @@ export async function getAvailableDeliveries(
   return data;
 }
 
-export async function getActiveDeliveries(
-  driverCode: string,
-): Promise<AvailableDeliveriesResponse> {
-  const response = await fetch(
-    `${API_URL}/deliveries/driver/${driverCode}/active`,
+export async function getActiveDeliveries(): Promise<AvailableDeliveriesResponse> {
+  const response = await driverAuthenticatedFetch(
+    `${API_URL}/deliveries/active`,
   );
 
   const data =
@@ -129,11 +105,9 @@ export async function getActiveDeliveries(
   return data;
 }
 
-export async function getCompletedDeliveries(
-  driverCode: string,
-): Promise<AvailableDeliveriesResponse> {
-  const response = await fetch(
-    `${API_URL}/deliveries/driver/${driverCode}/completed`,
+export async function getCompletedDeliveries(): Promise<AvailableDeliveriesResponse> {
+  const response = await driverAuthenticatedFetch(
+    `${API_URL}/deliveries/completed`,
   );
 
   const data =
@@ -150,20 +124,11 @@ export async function getCompletedDeliveries(
 
 export async function acceptDeliveryApi(
   deliveryId: string,
-  driverCode: string,
 ) {
-  const response = await fetch(
+  const response = await driverAuthenticatedFetch(
     `${API_URL}/deliveries/${deliveryId}/accept`,
     {
       method: 'POST',
-
-      headers: {
-        'Content-Type': 'application/json',
-      },
-
-      body: JSON.stringify({
-        driverCode,
-      }),
     },
   );
 
@@ -172,7 +137,7 @@ export async function acceptDeliveryApi(
   if (!response.ok || !data.success) {
     throw new Error(
       data.message ??
-        'Failed to accept delivery',
+      'Failed to accept delivery',
     );
   }
 
@@ -187,10 +152,9 @@ export type DriverDeliveryStatus =
 
 export async function updateDeliveryStatusApi(
   deliveryId: string,
-  driverCode: string,
   status: DriverDeliveryStatus,
 ) {
-  const response = await fetch(
+  const response = await driverAuthenticatedFetch(
     `${API_URL}/deliveries/${deliveryId}/status`,
     {
       method: 'PATCH',
@@ -201,7 +165,6 @@ export async function updateDeliveryStatusApi(
       },
 
       body: JSON.stringify({
-        driverCode,
         status,
       }),
     },
@@ -212,7 +175,7 @@ export async function updateDeliveryStatusApi(
   if (!response.ok || !data.success) {
     throw new Error(
       data.message ??
-        'Failed to update delivery',
+      'Failed to update delivery',
     );
   }
 

@@ -60,12 +60,15 @@ export type ApiTrackedOrder = {
 };
 
 export type CreateOrderInput = {
-  branchCode: string;
+  branchCode?: string;
   orderType: 'delivery' | 'pickup';
   deliveryAddress?: string;
+  deliveryLatitude?: number;
+  deliveryLongitude?: number;
   paymentMethod?: string;
   notes?: string;
   items: {
+    menuItemId?: string;
     itemName: string;
     variantName?: string;
     quantity: number;
@@ -222,6 +225,8 @@ export function mapApiOrder(
         apiOrder.delivery_address ??
         branch?.address ??
         'Branch collection',
+      latitude: 0,
+      longitude: 0,
     },
     paymentMethod: {
       id: paymentId,

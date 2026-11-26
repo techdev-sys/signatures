@@ -158,15 +158,9 @@ export function DeliveryProvider({
           activeResponse,
           completedResponse,
         ] = await Promise.all([
-          getAvailableDeliveries(
-            'DRV-001',
-          ),
-          getActiveDeliveries(
-            'DRV-001',
-          ),
-          getCompletedDeliveries(
-            'DRV-001',
-          ),
+          getAvailableDeliveries(),
+          getActiveDeliveries(),
+          getCompletedDeliveries(),
         ]);
 
         if (cancelled) return;
@@ -235,7 +229,6 @@ export function DeliveryProvider({
     try {
       await updateDeliveryStatusApi(
         deliveryId,
-        'DRV-001',
         status,
       );
 
@@ -275,7 +268,6 @@ export function DeliveryProvider({
     try {
       await acceptDeliveryApi(
         deliveryId,
-        'DRV-001',
       );
 
       setDeliveries((current) =>

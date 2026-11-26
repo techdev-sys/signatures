@@ -3,7 +3,6 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '../../../components/ui/Pressable';
+
+import { useAuth } from '../../../context/AuthContext';
 import { useCart } from '../../../context/CartContext';
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { colors, radius, spacing } from '../../../theme/theme';
@@ -21,6 +23,16 @@ const DELIVERY_FEE = 2.5;
 
 export function CartScreen() {
   const navigation = useNavigation<Navigation>();
+  const { customer } = useAuth();
+
+  // Guests build a cart freely; an account is only needed to place the order.
+  const goToCheckout = () => {
+    if (customer) {
+      navigation.navigate('Checkout');
+    } else {
+      navigation.navigate('Auth', { next: 'Checkout' });
+    }
+  };
 
   const {
     items,
@@ -255,9 +267,7 @@ export function CartScreen() {
             >
               <Pressable
                 style={styles.checkoutButton}
-                onPress={() =>
-                  navigation.navigate('Checkout')
-                }
+                onPress={goToCheckout}
               >
                 <View>
                   <Text style={styles.checkoutLabel}>

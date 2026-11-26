@@ -12,7 +12,12 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  getBranchDrivers,
+  type ApiBranchDelivery,
+  type ApiBranchDriver,
+} from '../../services/driversApi';
 import './DriversPage.css';
 
 type DriverStatus =
@@ -35,6 +40,7 @@ type Driver = {
 type DeliveryStatus =
   | 'Awaiting Driver'
   | 'Heading to Restaurant'
+  | 'Arrived at Restaurant'
   | 'Picked Up'
   | 'On the Way';
 
@@ -50,97 +56,50 @@ type Delivery = {
   eta?: string;
 };
 
-const initialDrivers: Driver[] = [
-  {
-    id: 'DRV-001',
-    name: 'Tawanda Moyo',
-    initials: 'TM',
-    phone: '+263 77 000 2001',
-    vehicle: 'Motorbike',
-    registration: 'ABC 1234',
-    rating: 4.9,
-    deliveriesToday: 24,
-    status: 'Available',
-  },
-  {
-    id: 'DRV-002',
-    name: 'Brian Ncube',
-    initials: 'BN',
-    phone: '+263 77 000 2002',
-    vehicle: 'Motorbike',
-    registration: 'ABD 4821',
-    rating: 4.8,
-    deliveriesToday: 18,
-    status: 'Available',
-  },
-  {
-    id: 'DRV-003',
-    name: 'Simba Dube',
-    initials: 'SD',
-    phone: '+263 77 000 2003',
-    vehicle: 'Motorbike',
-    registration: 'ABE 9012',
-    rating: 4.7,
-    deliveriesToday: 16,
-    status: 'Delivering',
-  },
-  {
-    id: 'DRV-004',
-    name: 'Kuda Ndlovu',
-    initials: 'KN',
-    phone: '+263 77 000 2004',
-    vehicle: 'Motorbike',
-    registration: 'ABF 3310',
-    rating: 4.9,
-    deliveriesToday: 21,
-    status: 'Delivering',
-  },
-  {
-    id: 'DRV-005',
-    name: 'Tinashe Sibanda',
-    initials: 'TS',
-    phone: '+263 77 000 2005',
-    vehicle: 'Motorbike',
-    registration: 'ABG 7274',
-    rating: 4.6,
-    deliveriesToday: 9,
-    status: 'Offline',
-  },
-];
+function mapDriver(driver: ApiBranchDriver): Driver {
+  const status: DriverStatus = !driver.is_online
+    ? 'Offline'
+    : driver.status === 'available'
+      ? 'Available'
+      : 'Delivering';
 
-const initialDeliveries: Delivery[] = [
-  {
-    id: 'DEL-1001',
-    orderId: 'SIG-1022',
-    customer: 'N. Dube',
-    address: 'Hillside',
-    total: 27.5,
-    requested: '2 min ago',
-    status: 'Awaiting Driver',
-  },
-  {
-    id: 'DEL-1002',
-    orderId: 'SIG-1019',
-    customer: 'P. Ncube',
-    address: 'Burnside',
-    total: 21,
-    requested: '9 min ago',
-    status: 'Heading to Restaurant',
-    driverId: 'DRV-003',
-    eta: '6 min',
-  },
-  {
-    id: 'DEL-1003',
-    orderId: 'SIG-1017',
-    customer: 'R. Moyo',
-    address: 'Bulawayo CBD',
-    total: 18.5,
-    requested: '17 min ago',
-    status: 'On the Way',
-    driverId: 'DRV-004',
-    eta: '8 min',
-  },
-];
+  return {
+    id: driver.driver_code,
+    name: driver.full_name,
+    initials: driver.full_name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase(),
+    phone: driver.phone ?? 'No phone provided',
+    vehicle: driver.vehicle_type ?? 'Not specified',
+    registration: driver.vehicle_registration ?? 'Not specified',
+    rating: Number(driver.rating ?? 0),
+    deliveriesToday: 0,
+    status,
+  };
+}
+
+function mapDeliveryStatus(status: string): DeliveryStatus {
+  switch (status) {
+    case 'heading_to_restaurant': return 'Heading to Restaurant';
+    case 'arrived_at_restaurant': return 'Arrived at Restaurant';
+    case 'picked_up': return 'Picked Up';
+    case 'on_the_way': return 'On the Way';
+    default: return 'Awaiting Driver';
+  }
+}
+
+function mapDelivery(delivery: ApiBranchDelivery, drivers: ApiBranchDriver[]): Delivery {
+  const assignedDriver = drivers.find((driver) => driver.id === delivery.driver_id);
+  return {
+    id: delivery.id,
+    orderId: delivery.orders.order_number,
+    customer: delivery.orders.customer_name,
+    address: delivery.delivery_address,
+    total: Number(delivery.orders.total),
+    requested: new Date(delivery.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    status: mapDeliveryStatus(delivery.status),
+    driverId: assignedDriver?.driver_code,
+    eta: delivery.estimated_minutes ? `${delivery.estimated_minutes} min` : undefined,
+  };
+}
 
 function statusClass(value: string) {
   return value.toLowerCase().replaceAll(' ', '-');
@@ -148,10 +107,10 @@ function statusClass(value: string) {
 
 export function DriversPage() {
   const [drivers, setDrivers] =
-    useState<Driver[]>(initialDrivers);
+    useState<Driver[]>([]);
 
   const [deliveries, setDeliveries] =
-    useState<Delivery[]>(initialDeliveries);
+    useState<Delivery[]>([]);
 
   const [search, setSearch] = useState('');
 
@@ -160,6 +119,28 @@ export function DriversPage() {
 
   const [selectedDriverId, setSelectedDriverId] =
     useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void getBranchDrivers()
+      .then((result) => {
+        if (cancelled) return;
+        setDrivers(result.drivers.map(mapDriver));
+        setDeliveries(
+          result.deliveries.map((delivery) =>
+            mapDelivery(delivery, result.drivers),
+          ),
+        );
+      })
+      .catch((error) => {
+        console.error('Failed to load branch drivers:', error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const selectedDelivery =
     deliveries.find(
@@ -229,32 +210,9 @@ export function DriversPage() {
     deliveryId: string,
     driverId: string,
   ) => {
-    setDeliveries((current) =>
-      current.map((delivery) =>
-        delivery.id === deliveryId
-          ? {
-              ...delivery,
-              driverId,
-              status:
-                'Heading to Restaurant',
-              eta: '8 min',
-            }
-          : delivery,
-      ),
-    );
-
-    setDrivers((current) =>
-      current.map((driver) =>
-        driver.id === driverId
-          ? {
-              ...driver,
-              status: 'Delivering',
-            }
-          : driver,
-      ),
-    );
-
-    setSelectedDeliveryId(null);
+    void deliveryId;
+    void driverId;
+    window.alert('Drivers accept available requests from the Driver App.');
   };
 
   return (

@@ -4,6 +4,8 @@ export type DeliveryAddress = {
   id: string;
   label: string;
   address: string;
+  latitude: number;
+  longitude: number;
 };
 
 export type PaymentMethod = {

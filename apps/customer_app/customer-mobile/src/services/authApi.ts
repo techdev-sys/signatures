@@ -4,6 +4,7 @@ import { API_URL } from './apiConfig';
 
 export type Customer = {
   id: string;
+  profileId: string;
   email: string | null;
   phone: string | null;
   fullName: string;

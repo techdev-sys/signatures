@@ -10,11 +10,10 @@ import {
   signOutCustomer,
   signUpCustomer,
 } from './auth.service.js';
+import { publicErrorMessage } from '../../security/errors.js';
 
 function errorMessage(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : 'Authentication request failed';
+  return publicErrorMessage(error, 'Authentication request failed');
 }
 
 export async function signUpCustomerController(
@@ -128,16 +127,23 @@ export async function refreshCustomerController(
   }
 }
 
-export function getCustomerController(
+export async function getCustomerController(
   req: Request,
   res: Response,
 ) {
-  const { customer } = getCustomerRequest(req);
+  try {
+    const { customer } = getCustomerRequest(req);
 
-  return res.status(200).json({
-    success: true,
-    data: getCustomerProfile(customer),
-  });
+    return res.status(200).json({
+      success: true,
+      data: await getCustomerProfile(customer),
+    });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: errorMessage(error),
+    });
+  }
 }
 
 export async function signOutCustomerController(

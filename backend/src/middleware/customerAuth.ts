@@ -3,13 +3,17 @@ import type {
   Request,
   Response,
 } from 'express';
-import type { User } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 
-import { supabase } from '../database/supabase.js';
+import {
+  createUserSupabaseClient,
+  supabase,
+} from '../database/supabase.js';
 
 export type CustomerRequest = Request & {
   customer: User;
   accessToken: string;
+  customerDb: SupabaseClient;
 };
 
 export async function requireCustomerAuth(
@@ -47,9 +51,19 @@ export async function requireCustomerAuth(
     });
   }
 
+  const role = user.app_metadata?.role;
+
+  if (role && role !== 'customer') {
+    return res.status(403).json({
+      success: false,
+      message: 'Customer access is required',
+    });
+  }
+
   const customerRequest = req as CustomerRequest;
   customerRequest.customer = user;
   customerRequest.accessToken = accessToken;
+  customerRequest.customerDb = createUserSupabaseClient(accessToken);
 
   next();
 }

@@ -5,12 +5,13 @@ import type {
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 import {
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Pressable } from '../../../components/ui/Pressable';
 
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { colors, radius } from '../../../theme/theme';

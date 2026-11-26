@@ -1,9 +1,10 @@
 ﻿import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,67 +13,77 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '../../../components/ui/Pressable';
+import { useCheckout } from '../../../context/CheckoutContext';
+import {
+  RESTAURANT_FAVOURITE_ID,
+  useFavourites,
+} from '../../../context/FavouritesContext';
+import { useMenu } from '../../../context/MenuContext';
+import { useOrders } from '../../../context/OrderContext';
 import { colors, radius, spacing, typography } from '../../../theme/theme';
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
-
-const categories = [
-  { id: 'food', label: 'Food', icon: 'fast-food-outline' },
-  { id: 'grocery', label: 'Grocery', icon: 'basket-outline' },
-  { id: 'pizza', label: 'Pizza', icon: 'pizza-outline' },
-  { id: 'drinks', label: 'Drinks', icon: 'cafe-outline' },
-] as const;
-
-const popularItems = [
-  {
-    id: '1',
-    name: 'Grilled Chicken',
-    restaurant: 'Signatures',
-    rating: '4.8',
-    time: '20–30 min',
-    price: '$8.50',
-    image:
-      'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: '2',
-    name: 'Classic Burger',
-    restaurant: 'Signatures',
-    rating: '4.7',
-    time: '15–25 min',
-    price: '$6.50',
-    image:
-      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: '3',
-    name: 'Pepperoni Pizza',
-    restaurant: 'Signatures',
-    rating: '4.9',
-    time: '25–35 min',
-    price: '$10.00',
-    image:
-      'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=80',
-  },
-];
+import {
+  FALLBACK_FOOD_IMAGE,
+  foodDetailsParams,
+  MENU_CATEGORIES,
+  type MenuCategory,
+} from '../../menu/menuHelpers';
 
 type Navigation = NativeStackNavigationProp<RootStackParamList>;
 
+const RESTAURANT_IMAGE =
+  'https://images.unsplash.com/photo-1515003197210-e0cd71810b5f?auto=format&fit=crop&w=1200&q=80';
+
 export function HomeScreen() {
   const navigation = useNavigation<Navigation>();
+  const { items, loading, error, reload } = useMenu();
+  const { isFavourite, toggleFavourite } = useFavourites();
+  const { address } = useCheckout();
+  const { orders } = useOrders();
+  const [query, setQuery] = useState('');
+
+  const hasActiveOrder = orders.some(
+    (order) =>
+      order.status !== 'delivered' && order.status !== 'cancelled',
+  );
+  const popularItems = items.slice(0, 8);
+
+  const openSearch = (
+    params: { query?: string; category?: MenuCategory } = {},
+  ) => {
+    navigation.navigate('MainTabs', {
+      screen: 'Search',
+      params: { ...params, requestId: Date.now() },
+    });
+  };
+
+  const submitSearch = () => {
+    openSearch({ query: query.trim() });
+    setQuery('');
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.container}>
         <ScrollView
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.scrollContent}
         >
           {/* Header */}
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerLeft}>
               <Text style={styles.deliveryLabel}>DELIVER TO</Text>
 
-              <Pressable style={styles.locationRow}>
-                <Text style={styles.location}>Select your location</Text>
+              <Pressable
+                style={styles.locationRow}
+                hitSlop={8}
+                onPress={() => navigation.navigate('Address')}
+              >
+                <Text style={styles.location} numberOfLines={1}>
+                  {address ? address.label : 'Select your location'}
+                </Text>
                 <Ionicons
                   name="chevron-down"
                   size={16}
@@ -81,14 +92,20 @@ export function HomeScreen() {
               </Pressable>
             </View>
 
-            <Pressable style={styles.notificationButton}>
+            <Pressable
+              style={styles.notificationButton}
+              accessibilityLabel="Order updates"
+              onPress={() =>
+                navigation.navigate('MainTabs', { screen: 'Orders' })
+              }
+            >
               <Ionicons
                 name="notifications-outline"
                 size={23}
                 color={colors.text}
               />
 
-              <View style={styles.notificationDot} />
+              {hasActiveOrder && <View style={styles.notificationDot} />}
             </Pressable>
           </View>
 
@@ -110,13 +127,21 @@ export function HomeScreen() {
               />
 
               <TextInput
-                placeholder="Search food, restaurants..."
+                value={query}
+                onChangeText={setQuery}
+                onSubmitEditing={submitSearch}
+                returnKeyType="search"
+                placeholder="Search food, drinks..."
                 placeholderTextColor={colors.textSecondary}
                 style={styles.searchInput}
               />
             </View>
 
-            <Pressable style={styles.filterButton}>
+            <Pressable
+              style={styles.filterButton}
+              accessibilityLabel="Search and filter"
+              onPress={submitSearch}
+            >
               <Ionicons name="options-outline" size={23} color="#FFFFFF" />
             </Pressable>
           </View>
@@ -124,7 +149,7 @@ export function HomeScreen() {
           {/* Categories */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Categories</Text>
-            <Pressable>
+            <Pressable hitSlop={8} onPress={() => openSearch()}>
               <Text style={styles.seeAll}>See all</Text>
             </Pressable>
           </View>
@@ -134,105 +159,151 @@ export function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.categories}
           >
-            {categories.map((category, index) => {
-              const active = index === 0;
+            {MENU_CATEGORIES.map((category) => (
+              <Pressable
+                key={category.id}
+                style={styles.categoryChip}
+                onPress={() => openSearch({ category: category.id })}
+              >
+                <View style={styles.categoryIcon}>
+                  <Ionicons
+                    name={category.icon}
+                    size={19}
+                    color={colors.text}
+                  />
+                </View>
 
-              return (
-                <Pressable
-                  key={category.id}
-                  style={[
-                    styles.categoryChip,
-                    active && styles.categoryChipActive,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.categoryIcon,
-                      active && styles.categoryIconActive,
-                    ]}
-                  >
-                    <Ionicons
-                      name={category.icon}
-                      size={19}
-                      color={active ? '#FFFFFF' : colors.text}
-                    />
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.categoryText,
-                      active && styles.categoryTextActive,
-                    ]}
-                  >
-                    {category.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                <Text style={styles.categoryText}>{category.id}</Text>
+              </Pressable>
+            ))}
           </ScrollView>
 
           {/* Popular */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Popular near you</Text>
 
-            <Pressable>
+            <Pressable
+              hitSlop={8}
+              onPress={() => navigation.navigate('Restaurant')}
+            >
               <Text style={styles.seeAll}>See all</Text>
             </Pressable>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.foodList}
-          >
-            {popularItems.map((item) => (
-              <Pressable key={item.id} style={styles.foodCard}>
-                <View style={styles.foodImageContainer}>
-                  <Image source={{ uri: item.image }} style={styles.foodImage} />
+          {loading && items.length === 0 ? (
+            <View style={styles.popularMessage}>
+              <ActivityIndicator color={colors.primary} />
+            </View>
+          ) : error && items.length === 0 ? (
+            <View style={styles.popularMessage}>
+              <Text style={styles.popularMessageText}>
+                Menu unavailable. {error}
+              </Text>
+              <Pressable style={styles.retryButton} onPress={() => void reload()}>
+                <Text style={styles.retryText}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : popularItems.length === 0 ? (
+            <View style={styles.popularMessage}>
+              <Text style={styles.popularMessageText}>
+                Nothing available right now. Please check back shortly.
+              </Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.foodList}
+            >
+              {popularItems.map((item) => {
+                const favourite = isFavourite(item.id);
 
-                  <Pressable style={styles.favoriteButton}>
-                    <Ionicons
-                      name="heart-outline"
-                      size={19}
-                      color={colors.text}
-                    />
-                  </Pressable>
+                return (
+                  <Pressable
+                    key={item.id}
+                    style={styles.foodCard}
+                    onPress={() =>
+                      navigation.navigate(
+                        'FoodDetails',
+                        foodDetailsParams(item),
+                      )
+                    }
+                  >
+                    <View style={styles.foodImageContainer}>
+                      <Image
+                        source={{ uri: item.imageUrl ?? FALLBACK_FOOD_IMAGE }}
+                        style={styles.foodImage}
+                      />
 
-                  <View style={styles.timeBadge}>
-                    <Ionicons
-                      name="time-outline"
-                      size={13}
-                      color={colors.text}
-                    />
-                    <Text style={styles.timeBadgeText}>{item.time}</Text>
-                  </View>
-                </View>
+                      <Pressable
+                        style={styles.favoriteButton}
+                        hitSlop={6}
+                        accessibilityLabel={
+                          favourite ? 'Remove from favourites' : 'Add to favourites'
+                        }
+                        onPress={() => toggleFavourite(item.id)}
+                      >
+                        <Ionicons
+                          name={favourite ? 'heart' : 'heart-outline'}
+                          size={19}
+                          color={favourite ? colors.primary : colors.text}
+                        />
+                      </Pressable>
 
-                <View style={styles.foodInfo}>
-                  <Text style={styles.foodName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-
-                  <Text style={styles.restaurantName}>{item.restaurant}</Text>
-
-                  <View style={styles.foodBottomRow}>
-                    <View style={styles.ratingRow}>
-                      <Ionicons name="star" size={15} color={colors.primary} />
-                      <Text style={styles.rating}>{item.rating}</Text>
+                      <View style={styles.timeBadge}>
+                        <Ionicons
+                          name="time-outline"
+                          size={13}
+                          color={colors.text}
+                        />
+                        <Text style={styles.timeBadgeText}>20–30 min</Text>
+                      </View>
                     </View>
 
-                    <Text style={styles.price}>{item.price}</Text>
-                  </View>
-                </View>
-              </Pressable>
-            ))}
-          </ScrollView>
+                    <View style={styles.foodInfo}>
+                      <Text style={styles.foodName} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+
+                      <Text style={styles.restaurantName} numberOfLines={1}>
+                        {item.availableBranches.map((b) => b.name).join(', ') ||
+                          'Signatures'}
+                      </Text>
+
+                      <View style={styles.foodBottomRow}>
+                        <View style={styles.ratingRow}>
+                          <Ionicons
+                            name="storefront-outline"
+                            size={14}
+                            color={colors.primary}
+                          />
+                          <Text style={styles.rating}>
+                            {item.availableBranches.length}{' '}
+                            {item.availableBranches.length === 1
+                              ? 'branch'
+                              : 'branches'}
+                          </Text>
+                        </View>
+
+                        <Text style={styles.price}>
+                          ${item.price.toFixed(2)}
+                        </Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
 
           {/* Restaurant */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Restaurants near you</Text>
 
-            <Pressable>
+            <Pressable
+              hitSlop={8}
+              onPress={() => navigation.navigate('Restaurant')}
+            >
               <Text style={styles.seeAll}>See all</Text>
             </Pressable>
           </View>
@@ -242,9 +313,7 @@ export function HomeScreen() {
             onPress={() => navigation.navigate('Restaurant')}
           >
             <Image
-              source={{
-                uri: 'https://images.unsplash.com/photo-1515003197210-e0cd71810b5f?auto=format&fit=crop&w=1200&q=80',
-              }}
+              source={{ uri: RESTAURANT_IMAGE }}
               style={styles.restaurantImage}
             />
 
@@ -259,11 +328,23 @@ export function HomeScreen() {
                   </Text>
                 </View>
 
-                <Pressable>
+                <Pressable
+                  hitSlop={10}
+                  accessibilityLabel="Favourite restaurant"
+                  onPress={() => toggleFavourite(RESTAURANT_FAVOURITE_ID)}
+                >
                   <Ionicons
-                    name="heart-outline"
+                    name={
+                      isFavourite(RESTAURANT_FAVOURITE_ID)
+                        ? 'heart'
+                        : 'heart-outline'
+                    }
                     size={21}
-                    color={colors.text}
+                    color={
+                      isFavourite(RESTAURANT_FAVOURITE_ID)
+                        ? colors.primary
+                        : colors.text
+                    }
                   />
                 </Pressable>
               </View>
@@ -319,6 +400,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
+  },
+
+  headerLeft: {
+    flex: 1,
   },
 
   deliveryLabel: {
@@ -331,14 +417,17 @@ const styles = StyleSheet.create({
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 4,
     marginTop: 3,
+    paddingVertical: 4,
   },
 
   location: {
     fontSize: 15,
     fontWeight: '700',
     color: colors.text,
+    flexShrink: 1,
   },
 
   notificationButton: {
@@ -449,11 +538,6 @@ const styles = StyleSheet.create({
     paddingRight: 15,
   },
 
-  categoryChipActive: {
-    backgroundColor: colors.black,
-    borderColor: colors.black,
-  },
-
   categoryIcon: {
     width: 32,
     height: 32,
@@ -464,18 +548,42 @@ const styles = StyleSheet.create({
     marginRight: 7,
   },
 
-  categoryIconActive: {
-    backgroundColor: colors.primary,
-  },
-
   categoryText: {
     fontSize: 13,
     fontWeight: '700',
     color: colors.text,
   },
 
-  categoryTextActive: {
+  popularMessage: {
+    minHeight: 120,
+    borderRadius: radius.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 18,
+    gap: 12,
+  },
+
+  popularMessageText: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+
+  retryButton: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.black,
+  },
+
+  retryText: {
     color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
 
   foodList: {
@@ -647,13 +755,4 @@ const styles = StyleSheet.create({
   bottomSpacer: {
     height: 120,
   },
-
-
-
-
-
-
 });
-
-
-

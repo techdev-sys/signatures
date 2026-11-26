@@ -1,27 +1,86 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Alert,
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '../../../components/ui/Pressable';
 import { useAuth } from '../../../context/AuthContext';
+import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { colors, radius } from '../../../theme/theme';
+import { SignInPrompt } from '../../auth/components/SignInPrompt';
 
-const options = [
-  { label: 'Personal details', icon: 'person-outline' },
-  { label: 'Saved addresses', icon: 'location-outline' },
-  { label: 'Payment methods', icon: 'card-outline' },
-  { label: 'Favourites', icon: 'heart-outline' },
-  { label: 'Notifications', icon: 'notifications-outline' },
-  { label: 'Settings', icon: 'settings-outline' },
-] as const;
+type Navigation = NativeStackNavigationProp<RootStackParamList>;
 
 export function ProfileScreen() {
-  const { customer, signOut } = useAuth();
+  const navigation = useNavigation<Navigation>();
+  const { customer, loading, signOut } = useAuth();
+
+  const options: {
+    label: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    onPress: () => void;
+  }[] = [
+    {
+      label: 'Personal details',
+      icon: 'person-outline',
+      onPress: () =>
+        Alert.alert(
+          'Personal details',
+          [
+            `Name: ${customer?.fullName ?? '-'}`,
+            `Email: ${customer?.email ?? '-'}`,
+            `Phone: ${customer?.phone ?? '-'}`,
+          ].join('\n'),
+        ),
+    },
+    {
+      label: 'Saved addresses',
+      icon: 'location-outline',
+      onPress: () => navigation.navigate('Address'),
+    },
+    {
+      label: 'Payment methods',
+      icon: 'card-outline',
+      onPress: () => navigation.navigate('Payment'),
+    },
+    {
+      label: 'Favourites',
+      icon: 'heart-outline',
+      onPress: () =>
+        navigation.navigate('MainTabs', {
+          screen: 'Search',
+          params: { favouritesOnly: true, requestId: Date.now() },
+        }),
+    },
+    {
+      label: 'Order updates',
+      icon: 'notifications-outline',
+      onPress: () => navigation.navigate('MainTabs', { screen: 'Orders' }),
+    },
+  ];
+
+  if (!customer) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+        <Text style={styles.title}>Profile</Text>
+
+        {!loading && (
+          <SignInPrompt
+            icon="person-outline"
+            title="You're browsing as a guest"
+            description="Create an account to save your details, place orders and track deliveries."
+          />
+        )}
+      </SafeAreaView>
+    );
+  }
 
   const confirmSignOut = () => {
     Alert.alert(
@@ -74,6 +133,7 @@ export function ProfileScreen() {
         {options.map((option, index) => (
           <Pressable
             key={option.label}
+            onPress={option.onPress}
             style={[
               styles.row,
               index !== options.length - 1 && styles.rowBorder,

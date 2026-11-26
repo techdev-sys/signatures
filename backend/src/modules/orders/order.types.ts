@@ -7,7 +7,7 @@ export type CreateOrderItemInput = {
 };
 
 export type CreateOrderInput = {
-  branchCode: string;
+  branchCode?: string;
 
   customerId: string;
   customerName: string;
@@ -16,6 +16,8 @@ export type CreateOrderInput = {
   orderType: 'delivery' | 'pickup';
 
   deliveryAddress?: string;
+  deliveryLatitude?: number;
+  deliveryLongitude?: number;
 
   paymentMethod?: string;
 

@@ -2,6 +2,9 @@
 
 Signatures is a multi-app ordering and delivery platform. Customers place orders, branch staff manage fulfilment, and drivers receive and complete delivery requests. Supabase stores the shared data, while the Express API owns business rules and protects privileged credentials.
 
+Read [SECURITY.md](SECURITY.md) before changing authentication, authorization,
+orders, deliveries, staff access, or database policies.
+
 ## Active projects
 
 | Project | Location | Purpose |
@@ -164,14 +167,24 @@ GET   /api/auth/me
 POST  /api/auth/sign-out
 POST  /api/orders
 GET   /api/orders/mine
-GET   /api/orders/branch/:branchCode
 GET   /api/orders/:orderNumber/tracking
-PATCH /api/orders/:orderNumber/status
-POST  /api/deliveries/request
-GET   /api/deliveries/available/:driverCode
-GET   /api/deliveries/driver/:driverCode/active
-GET   /api/deliveries/driver/:driverCode/completed
+POST  /api/driver/auth/sign-in
+POST  /api/driver/auth/refresh
+GET   /api/driver/auth/me
+POST  /api/driver/auth/sign-out
+GET   /api/deliveries/available
+GET   /api/deliveries/active
+GET   /api/deliveries/completed
 POST  /api/deliveries/:deliveryId/accept
 PATCH /api/deliveries/:deliveryId/status
+POST  /api/staff/auth/sign-in
+POST  /api/staff/auth/refresh
+GET   /api/staff/orders
+PATCH /api/staff/orders/:orderNumber/status
+GET   /api/staff/menu
+POST  /api/staff/deliveries/request
+GET   /api/staff/drivers
+POST  /api/admin/staff
+POST  /api/admin/drivers/account
 ```
 
