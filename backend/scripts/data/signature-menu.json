@@ -1,0 +1,360 @@
+{
+  "source": "Signatures Borrowdale listing on menus.co.zw, checked 2026-11-22 (via the Paramount UI design). Prices are unconfirmed until each branch reviews them.",
+  "categories": [
+    "Traditional Menu",
+    "Starches",
+    "Breakfast",
+    "Sandwich/Wraps",
+    "Burgers",
+    "Starters",
+    "Signature Style Mains",
+    "Salads",
+    "Pizza",
+    "Dessert",
+    "Pasta"
+  ],
+  "dishes": [
+    {
+      "name": "Maguru",
+      "category": "Traditional Menu",
+      "price": 5,
+      "description": "Slow-cooked cow tripe with onions and tomatoes."
+    },
+    {
+      "name": "Tsuro",
+      "category": "Traditional Menu",
+      "price": 9,
+      "description": "Rabbit prepared as a traditional meat dish."
+    },
+    {
+      "name": "Hanga",
+      "category": "Traditional Menu",
+      "price": 9,
+      "description": "Guinea fowl served as a stew."
+    },
+    {
+      "name": "Road Runner",
+      "category": "Traditional Menu",
+      "price": 7,
+      "description": "Indigenous free-range chicken in a tomato and onion stew."
+    },
+    {
+      "name": "Oxtail — Muswe",
+      "category": "Traditional Menu",
+      "price": 11,
+      "description": null
+    },
+    {
+      "name": "Mabhonzo",
+      "category": "Traditional Menu",
+      "price": 7,
+      "description": "Beef or pork deboned bones slow-cooked into a stew."
+    },
+    {
+      "name": "Beef Highfields",
+      "category": "Traditional Menu",
+      "price": 9,
+      "description": "Beef with tomatoes, onions and leafy greens."
+    },
+    {
+      "name": "Knuckle Bones",
+      "category": "Traditional Menu",
+      "price": 9,
+      "description": null
+    },
+    {
+      "name": "Fish — Tilapia",
+      "category": "Traditional Menu",
+      "price": 6,
+      "description": "Grilled or stewed tilapia."
+    },
+    {
+      "name": "Beefstew",
+      "category": "Traditional Menu",
+      "price": 8,
+      "description": null
+    },
+    {
+      "name": "Madora — Mopane Worms",
+      "category": "Traditional Menu",
+      "price": 5,
+      "description": null
+    },
+    {
+      "name": "Chimukuyu — Biltong",
+      "category": "Traditional Menu",
+      "price": 10,
+      "description": "Dried, cured beef or game."
+    },
+    {
+      "name": "Zvinyenze",
+      "category": "Traditional Menu",
+      "price": 9,
+      "description": "Goat intestines and tripe slow-cooked with tomatoes and onions."
+    },
+    {
+      "name": "Rice Dovi",
+      "category": "Starches",
+      "price": 3,
+      "description": null
+    },
+    {
+      "name": "Mhunga",
+      "category": "Starches",
+      "price": 2,
+      "description": null
+    },
+    {
+      "name": "Zviyo",
+      "category": "Starches",
+      "price": 2,
+      "description": null
+    },
+    {
+      "name": "White Sadza",
+      "category": "Starches",
+      "price": 1,
+      "description": null
+    },
+    {
+      "name": "Sig Fully Loaded Breakfast",
+      "category": "Breakfast",
+      "price": 10,
+      "description": "2 eggs, potato home fries, beans, bacon, sausages, tomatoes and mushrooms."
+    },
+    {
+      "name": "Farm House",
+      "category": "Breakfast",
+      "price": 12,
+      "description": "2 eggs, 125g fillet steak, beans, tomatoes and bacon."
+    },
+    {
+      "name": "Health Bowl",
+      "category": "Breakfast",
+      "price": 8,
+      "description": "Muesli, fresh fruit, yoghurt and honey syrup."
+    },
+    {
+      "name": "Avo Toast",
+      "category": "Breakfast",
+      "price": 7,
+      "description": "Poached egg, avocado, in-house mayo, pickled red onions, bacon and toast."
+    },
+    {
+      "name": "Petite",
+      "category": "Breakfast",
+      "price": 6,
+      "description": "Egg, potato home fries, beans, bacon, tomatoes and toast."
+    },
+    {
+      "name": "Eggs Florentine",
+      "category": "Breakfast",
+      "price": 9,
+      "description": "Poached eggs, wilted spinach, hollandaise and bacon on toast."
+    },
+    {
+      "name": "Omelette",
+      "category": "Breakfast",
+      "price": 4,
+      "description": null
+    },
+    {
+      "name": "Chicken Mayo",
+      "category": "Sandwich/Wraps",
+      "price": 10,
+      "description": "Shredded chicken, onions, lettuce and pickled cucumber."
+    },
+    {
+      "name": "Ham & Cheese",
+      "category": "Sandwich/Wraps",
+      "price": 10,
+      "description": null
+    },
+    {
+      "name": "Cheese & Tomato Toast",
+      "category": "Sandwich/Wraps",
+      "price": 5,
+      "description": null
+    },
+    {
+      "name": "Chicken Avo Wrap",
+      "category": "Sandwich/Wraps",
+      "price": 12,
+      "description": "Chicken breast, avocado, in-house mayo, greens, tomatoes and cheese."
+    },
+    {
+      "name": "Signature Beef Burger",
+      "category": "Burgers",
+      "price": 9,
+      "description": "Beef patty, in-house mayo, greens, tomatoes and cheese."
+    },
+    {
+      "name": "Combo",
+      "category": "Burgers",
+      "price": 15,
+      "description": "Double beef patties, in-house mayo, greens, tomatoes and cheese."
+    },
+    {
+      "name": "Chicken Burger",
+      "category": "Burgers",
+      "price": 9,
+      "description": "Chicken breast, in-house mayo, greens, tomatoes and cheese."
+    },
+    {
+      "name": "Chicken Wings",
+      "category": "Starters",
+      "price": 7,
+      "description": null
+    },
+    {
+      "name": "Beef / Chicken Samoosas",
+      "category": "Starters",
+      "price": 4,
+      "description": null
+    },
+    {
+      "name": "Stirfries",
+      "category": "Signature Style Mains",
+      "price": 10,
+      "description": "Beef, chicken or pork."
+    },
+    {
+      "name": "Rump Steak 250g",
+      "category": "Signature Style Mains",
+      "price": 12,
+      "description": null
+    },
+    {
+      "name": "Ribeye Steak 350g",
+      "category": "Signature Style Mains",
+      "price": 15,
+      "description": null
+    },
+    {
+      "name": "Sirloin Steak 350g",
+      "category": "Signature Style Mains",
+      "price": 15,
+      "description": null
+    },
+    {
+      "name": "Tomahawk Steak 500g",
+      "category": "Signature Style Mains",
+      "price": 18,
+      "description": null
+    },
+    {
+      "name": "T-Bone Steak 350g",
+      "category": "Signature Style Mains",
+      "price": 16,
+      "description": null
+    },
+    {
+      "name": "Sizzling Plate",
+      "category": "Signature Style Mains",
+      "price": 15,
+      "description": "Beef, pork or chicken."
+    },
+    {
+      "name": "Chicken Schnitzel",
+      "category": "Signature Style Mains",
+      "price": 13,
+      "description": "Crumbed chicken breast with mushroom sauce and mozzarella."
+    },
+    {
+      "name": "Prawns",
+      "category": "Signature Style Mains",
+      "price": 15,
+      "description": null
+    },
+    {
+      "name": "Sea Food Bowl",
+      "category": "Signature Style Mains",
+      "price": 25,
+      "description": "120g shrimps, 8 calamari, 9 prawns, sweet corn and potatoes."
+    },
+    {
+      "name": "Pork Ribs 500g",
+      "category": "Signature Style Mains",
+      "price": 20,
+      "description": null
+    },
+    {
+      "name": "Pork Ribs 1kg",
+      "category": "Signature Style Mains",
+      "price": 35,
+      "description": null
+    },
+    {
+      "name": "Mediterranean — Greek Salad",
+      "category": "Salads",
+      "price": 10,
+      "description": "Cucumber, tomatoes, red onion, Kalamata olives and cheese."
+    },
+    {
+      "name": "Caesar Salad",
+      "category": "Salads",
+      "price": 13,
+      "description": "Lettuce, croutons, eggs, anchovies, garlic and Parmesan."
+    },
+    {
+      "name": "BBQ Chicken",
+      "category": "Pizza",
+      "price": 10,
+      "description": "BBQ sauce, chicken breast and mozzarella."
+    },
+    {
+      "name": "Chicken And Mushroom",
+      "category": "Pizza",
+      "price": 12,
+      "description": "Mozzarella, mushrooms and chicken."
+    },
+    {
+      "name": "Margarita",
+      "category": "Pizza",
+      "price": 8,
+      "description": "Red tomato sauce, mozzarella and green basil."
+    },
+    {
+      "name": "Meat Deluxe",
+      "category": "Pizza",
+      "price": 15,
+      "description": "Savoury meats, mozzarella, pizza sauce and bacon."
+    },
+    {
+      "name": "Hawaiian",
+      "category": "Pizza",
+      "price": 12,
+      "description": "Mozzarella, diced ham, pineapple and bacon."
+    },
+    {
+      "name": "Panna Cotta",
+      "category": "Dessert",
+      "price": 5,
+      "description": null
+    },
+    {
+      "name": "Fruit Salad",
+      "category": "Dessert",
+      "price": 5,
+      "description": null
+    },
+    {
+      "name": "Pesto Chicken",
+      "category": "Pasta",
+      "price": 12,
+      "description": "Chicken breast, basil pesto, garlic, Parmesan and tomatoes."
+    },
+    {
+      "name": "Chicken Alfredo",
+      "category": "Pasta",
+      "price": 15,
+      "description": "Grilled chicken breast, Parmesan, béchamel sauce and mushroom."
+    },
+    {
+      "name": "Carbonara",
+      "category": "Pasta",
+      "price": 15,
+      "description": "Mushroom, bacon, Parmesan and béchamel sauce."
+    }
+  ]
+}
