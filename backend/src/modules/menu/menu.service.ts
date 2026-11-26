@@ -52,7 +52,9 @@ export async function getBranchMenu(
       is_available,
       is_alcoholic,
       created_at,
-      updated_at
+      updated_at,
+      menu_categories ( name, department ),
+      menu_item_variants ( id, label, price, is_available )
     `)
     .eq('branch_id', branch.id)
     .order('name');
@@ -156,6 +158,84 @@ export async function getAvailableCustomerMenu() {
   );
 }
 
+/**
+ * Category and size/option variants for a menu item.
+ *
+ * Callers first create/update the item itself with the manager's own client,
+ * so row-level security has already proved the item belongs to their branch.
+ * Categories and variants are read-only to signed-in users at the database
+ * level, so they are written here with the server client, always scoped to
+ * that verified branch and item.
+ */
+async function saveMenuExtras(
+  branchId: string,
+  menuItemId: string,
+  input: UpdateMenuItemInput,
+  db: SupabaseClient,
+) {
+  if (input.category !== undefined) {
+    const department = (input.department ?? 'Food').toLowerCase();
+    const name = cleanName(input.category);
+    const { data: existing, error: findError } = await supabase
+      .from('menu_categories')
+      .select('id')
+      .eq('branch_id', branchId)
+      .eq('department', department)
+      .ilike('name', name)
+      .limit(1)
+      .maybeSingle();
+    if (findError) throw new Error(`Failed to save category: ${findError.message}`);
+
+    let categoryId = existing?.id as string | undefined;
+    if (!categoryId) {
+      const { data: created, error: createError } = await supabase
+        .from('menu_categories')
+        .insert({ branch_id: branchId, name, department })
+        .select('id')
+        .single();
+      if (createError || !created) throw new Error(`Failed to save category: ${createError?.message ?? 'Unknown error'}`);
+      categoryId = created.id as string;
+    }
+
+    const { error: linkError } = await db
+      .from('menu_items')
+      .update({ category_id: categoryId })
+      .eq('id', menuItemId)
+      .eq('branch_id', branchId);
+    if (linkError) throw new Error(`Failed to save category: ${linkError.message}`);
+  }
+
+  if (input.variants !== undefined) {
+    const { data: current, error: loadError } = await supabase
+      .from('menu_item_variants')
+      .select('id')
+      .eq('menu_item_id', menuItemId);
+    if (loadError) throw new Error(`Failed to save sizes: ${loadError.message}`);
+
+    const currentIds = new Set((current ?? []).map((variant) => variant.id as string));
+    const keepIds = new Set(
+      input.variants
+        .map((variant) => variant.id)
+        .filter((id): id is string => typeof id === 'string' && currentIds.has(id)),
+    );
+    const removeIds = [...currentIds].filter((id) => !keepIds.has(id));
+
+    if (removeIds.length) {
+      const { error } = await supabase.from('menu_item_variants').delete().eq('menu_item_id', menuItemId).in('id', removeIds);
+      if (error) throw new Error(`Failed to save sizes: ${error.message}`);
+    }
+
+    for (const variant of input.variants) {
+      validatePrice(variant.price);
+      const values = { label: cleanName(variant.label), price: variant.price, is_available: true };
+      const { error } = variant.id && keepIds.has(variant.id)
+        ? await supabase.from('menu_item_variants').update(values).eq('id', variant.id).eq('menu_item_id', menuItemId)
+        : await supabase.from('menu_item_variants').insert({ ...values, menu_item_id: menuItemId });
+      if (error) throw new Error(`Failed to save sizes: ${error.message}`);
+    }
+  }
+}
+
 export async function createBranchMenuItem(
   branchCode: string,
   input: CreateMenuItemInput,
@@ -190,7 +270,7 @@ export async function createBranchMenuItem(
       price: input.price,
       image_url: input.imageUrl?.trim() || null,
       is_available: input.isAvailable ?? true,
-      is_alcoholic: input.isAlcoholic ?? false,
+      is_alcoholic: input.isAlcoholic ?? input.department === 'Drinks',
       updated_at: new Date().toISOString(),
     })
     .select()
@@ -200,6 +280,7 @@ export async function createBranchMenuItem(
     throw new Error(`Failed to create menu item: ${error?.message ?? 'Unknown error'}`);
   }
 
+  await saveMenuExtras(branch.id, item.id, input, db);
   return item;
 }
 
@@ -250,6 +331,8 @@ export async function updateBranchMenuItem(
 
   if (input.isAlcoholic !== undefined) {
     changes.is_alcoholic = input.isAlcoholic;
+  } else if (input.department !== undefined) {
+    changes.is_alcoholic = input.department === 'Drinks';
   }
 
   const { data: item, error } = await db
@@ -264,6 +347,7 @@ export async function updateBranchMenuItem(
     throw new Error(`Failed to update menu item: ${error?.message ?? 'Unknown error'}`);
   }
 
+  await saveMenuExtras(branch.id, item.id, input, db);
   return item;
 }
 
@@ -312,7 +396,7 @@ export async function getPublicBranchMenu(branchCode: string) {
       available: Boolean(item.is_available),
       is_alcoholic: Boolean(item.is_alcoholic),
       category: category?.name ?? (item.is_alcoholic ? 'Drinks' : 'Mains'),
-      department: category?.department ?? (item.is_alcoholic ? 'Bar' : 'Food'),
+      department: (category?.department ?? (item.is_alcoholic ? 'drinks' : 'food')) === 'drinks' ? 'Drinks' : 'Food',
       menu_variants: variants
         .filter((variant) => variant.is_available)
         .map((variant) => ({

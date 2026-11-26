@@ -65,6 +65,13 @@ export const menuItemSchema = z.strictObject({
   imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
   isAvailable: z.boolean().optional(),
   isAlcoholic: z.boolean().optional(),
+  category: z.string().trim().min(1).max(80).optional(),
+  department: z.enum(['Food', 'Drinks']).optional(),
+  variants: z.array(z.strictObject({
+    id: identifier.optional(),
+    label: z.string().trim().min(1).max(60),
+    price: z.number().nonnegative().max(100000),
+  })).max(20).optional(),
 });
 
 export const updateMenuItemSchema = menuItemSchema.partial().refine(
@@ -79,7 +86,9 @@ export const requestDriverSchema = z.strictObject({
 export const branchAvailabilitySchema = z.strictObject({
   isOpen: z.boolean().optional(),
   acceptingOrders: z.boolean().optional(),
-}).refine((value) => Object.keys(value).length > 0, 'At least one availability field is required');
+  phone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number').optional(),
+  address: z.string().trim().min(3).max(300).optional(),
+}).refine((value) => Object.keys(value).length > 0, 'At least one branch field is required');
 
 export const createStaffSchema = z.strictObject({
   email,
@@ -98,3 +107,12 @@ export const createDriverAccountSchema = z.strictObject({
 export const deliveryStatusSchema = z.strictObject({
   status: z.enum(['arrived_at_restaurant', 'picked_up', 'on_the_way', 'delivered']),
 });
+
+export const driverProfileSchema = z.strictObject({
+  isOnline: z.boolean().optional(),
+  fullName: z.string().trim().min(2).max(120).optional(),
+  phone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number').optional(),
+}).refine(
+  (value) => Object.keys(value).length > 0,
+  'At least one profile field is required',
+);

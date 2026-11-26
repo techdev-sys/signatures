@@ -737,3 +737,107 @@ test('customer app: an unknown or foreign variant id is refused, not priced by t
   });
   assert.equal(result.status, 400, JSON.stringify(result.body));
 });
+
+// ---------------------------------------------------------------------------
+// Driver app and branch dashboard (Paramount UI) integration
+// ---------------------------------------------------------------------------
+
+test('driver app: identity includes the driver\'s own branch', async () => {
+  const me = await api('GET', '/driver/auth/me', f.driverA.token);
+  assert.equal(me.status, 200, JSON.stringify(me.body));
+  assert.equal(me.body.data.branch.id, f.branch[CHT]);
+  assert.ok(me.body.data.branch.name);
+});
+
+test('driver app: a driver updates only their own online state and profile fields', async () => {
+  const before = await serviceRow('drivers', f.driverA.driverId);
+  const otherBefore = await serviceRow('drivers', f.driverB.driverId);
+  try {
+    const off = await api('PATCH', '/driver/profile', f.driverA.token, { isOnline: false });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    assert.equal((await serviceRow('drivers', f.driverA.driverId)).is_online, false);
+
+    const on = await api('PATCH', '/driver/profile', f.driverA.token, { isOnline: true, phone: '+263 77 000 0000' });
+    assert.equal(on.status, 200, JSON.stringify(on.body));
+    assert.equal((await serviceRow('drivers', f.driverA.driverId)).is_online, true);
+
+    // Fields outside the allowed set are rejected, not silently applied.
+    const sneaky = await api('PATCH', '/driver/profile', f.driverA.token, { branch_id: f.branch[CBD], status: 'available' });
+    assert.equal(sneaky.status, 400);
+    assert.equal((await serviceRow('drivers', f.driverA.driverId)).branch_id, f.branch[CHT]);
+
+    // Other drivers and other roles are untouched / refused.
+    assert.equal((await serviceRow('drivers', f.driverB.driverId)).is_online, otherBefore.is_online);
+    assert.equal((await api('PATCH', '/driver/profile', f.custA.token, { isOnline: false })).status, 403, 'customer token is refused on driver routes');
+    assert.equal((await api('PATCH', '/driver/profile', undefined, { isOnline: false })).status, 401);
+  } finally {
+    await service.from('drivers').update({ is_online: before.is_online, status: before.status, phone: before.phone }).eq('id', f.driverA.driverId);
+  }
+});
+
+test('branch dashboard: manager saves a dish with category and sizes; staff and other branches cannot', async () => {
+  const category = `RLS Test Category ${RUN}`;
+  let itemId = '';
+  try {
+    const created = await api('POST', '/staff/menu', f.chtManager.token, {
+      name: `RLS Test Item Sized ${RUN}`, price: 4, isAvailable: true, department: 'Drinks', category,
+      variants: [{ label: 'Small', price: 3 }, { label: 'Large', price: 5 }],
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    itemId = created.body.data.id;
+    f.menuItemIds.push(itemId);
+
+    const menu = await api('GET', '/staff/menu', f.chtStaff.token);
+    const row = menu.body.data.find((item: any) => item.id === itemId);
+    const cat = Array.isArray(row.menu_categories) ? row.menu_categories[0] : row.menu_categories;
+    assert.equal(cat.name, category);
+    assert.equal(cat.department, 'drinks');
+    assert.equal(row.is_alcoholic, true);
+    assert.deepEqual(row.menu_item_variants.map((v: any) => v.label).sort(), ['Large', 'Small']);
+
+    // Edit: keep Large (new price), drop Small, add Double.
+    const large = row.menu_item_variants.find((v: any) => v.label === 'Large');
+    const edited = await api('PATCH', `/staff/menu/${itemId}`, f.chtManager.token, {
+      variants: [{ id: large.id, label: 'Large', price: 6 }, { label: 'Double', price: 8 }],
+    });
+    assert.equal(edited.status, 200, JSON.stringify(edited.body));
+    const variants = await must(service.from('menu_item_variants').select('id, label, price').eq('menu_item_id', itemId), 'variants') as any[];
+    assert.deepEqual(variants.map((v) => v.label).sort(), ['Double', 'Large']);
+    assert.equal(Number(variants.find((v) => v.label === 'Large').price), 6);
+    assert.ok(variants.some((v) => v.id === large.id), 'existing size kept its id');
+
+    // Customer ordering with a size: the server's size price is used.
+    const order = await api('POST', '/orders', f.custA.token, {
+      branchCode: CHT, orderType: 'pickup', paymentMethod: 'cash',
+      items: [{ itemName: `RLS Test Item Sized ${RUN}`, variantId: large.id, quantity: 1, unitPrice: 0.01 }],
+    });
+    assert.equal(order.status, 201, JSON.stringify(order.body));
+    assert.equal(Number(order.body.data.subtotal ?? order.body.data.total), 6);
+
+    // Plain staff cannot change sizes; another branch's manager cannot touch this item.
+    assert.equal((await api('PATCH', `/staff/menu/${itemId}`, f.chtStaff.token, { variants: [] })).status, 403);
+    const foreign = await api('PATCH', `/staff/menu/${itemId}`, f.cbdManager.token, { variants: [] });
+    assert.equal(foreign.status, 400);
+    assert.equal((await must(service.from('menu_item_variants').select('id').eq('menu_item_id', itemId), 'variants') as any[]).length, 2);
+  } finally {
+    if (itemId) {
+      await service.from('menu_item_variants').delete().eq('menu_item_id', itemId);
+      await service.from('menu_items').update({ category_id: null }).eq('id', itemId);
+    }
+    await service.from('menu_categories').delete().eq('name', category);
+  }
+});
+
+test('branch dashboard: manager edits branch phone and address (restored afterwards)', async () => {
+  const before = await serviceRow('branches', f.branch[CHT]);
+  try {
+    const result = await api('PATCH', '/staff/branch', f.chtManager.token, { phone: '+263 77 111 2222', address: 'RLS test address, Chikwanha' });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.equal(result.body.data.phone, '+263 77 111 2222');
+    assert.equal((await api('PATCH', '/staff/branch', f.chtStaff.token, { phone: '+263 77 333 4444' })).status, 403);
+    const me = await api('GET', '/staff/auth/me', f.chtStaff.token);
+    assert.equal(me.body.data.branch.address, 'RLS test address, Chikwanha');
+  } finally {
+    await service.from('branches').update({ phone: before.phone, address: before.address }).eq('id', f.branch[CHT]);
+  }
+});

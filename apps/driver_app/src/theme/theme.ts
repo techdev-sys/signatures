@@ -1,77 +1,50 @@
+// Driver app tokens. Same family as the customer app (cream, espresso, DM Serif / DM Sans),
+// tuned for glancing in sunlight: every text pair here is ≥ 4.5:1, key values ≥ 7:1.
 export const colors = {
-  primary: '#FF5A1F',
-  primaryPressed: '#E94A10',
+  background: '#EAE3D6',
+  surface: '#F4EEE3',
+  surfaceSecondary: '#DFD5C3',
+  border: '#CFC0A8',
 
-  black: '#0B0B0F',
+  text: '#30251C',
+  textSecondary: '#78604A',
 
-  text: '#17171B',
-  textSecondary: '#6E6E73',
+  espresso: '#2B1E14',
+  espressoPressed: '#3A2A1C',
+  onDark: '#FFF4DF',
+  onDarkMuted: '#CDBB9C',
+  // Gold only ever sits on espresso (7.1:1). On cream it fails (1.8:1).
+  gold: '#C6A77E',
 
-  background: '#F7F7F8',
-  surface: '#FFFFFF',
-  surfaceSecondary: '#F1F1F3',
-
-  border: '#E8E8EA',
-
-  success: '#2E9D63',
-  warning: '#F5A623',
-  error: '#D92D20',
+  success: '#466338',
+  warning: '#8C5F20',
+  error: '#A53D28',
+  errorSurface: '#F1DCD2',
+  overlay: '#1A120BB3',
 };
 
-export const spacing = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  xxxl: 32,
-};
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 };
+export const radius = { sm: 2, md: 4, lg: 8, xl: 10, xxl: 14, pill: 999 };
 
-export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  pill: 999,
+export const fonts = {
+  heading: 'DMSerifDisplay',
+  headingItalic: 'DMSerifDisplayItalic',
+  body: 'DMSans',
+  medium: 'DMSansMedium',
+  semibold: 'DMSansSemibold',
+  bold: 'DMSansBold',
 };
 
 export const typography = {
-  hero: {
-    fontSize: 30,
-    fontWeight: '800' as const,
-    lineHeight: 36,
-  },
-
-  heading: {
-    fontSize: 22,
-    fontWeight: '700' as const,
-    lineHeight: 28,
-  },
-
-  title: {
-    fontSize: 17,
-    fontWeight: '700' as const,
-    lineHeight: 22,
-  },
-
-  body: {
-    fontSize: 15,
-    fontWeight: '400' as const,
-    lineHeight: 22,
-  },
-
-  caption: {
-    fontSize: 13,
-    fontWeight: '500' as const,
-    lineHeight: 18,
-  },
+  amount: { fontFamily: fonts.heading, fontSize: 44, lineHeight: 50, color: colors.text },
+  title: { fontFamily: fonts.heading, fontSize: 30, lineHeight: 36, color: colors.text },
+  heading: { fontFamily: fonts.heading, fontSize: 22, lineHeight: 28, color: colors.text },
+  value: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 24, color: colors.text },
+  body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.text },
+  label: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.textSecondary },
 };
 
-export const theme = {
-  colors,
-  spacing,
-  radius,
-  typography,
-};
+// Minimum hit sizes for use on a moving bike.
+export const touch = { min: 48, action: 60 };
+
+export const theme = { colors, spacing, radius, fonts, typography, touch };

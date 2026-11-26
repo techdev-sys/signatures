@@ -5,6 +5,9 @@ export type CreateMenuItemInput = {
   imageUrl?: string;
   isAvailable?: boolean;
   isAlcoholic?: boolean;
+  category?: string;
+  department?: 'Food' | 'Drinks';
+  variants?: { id?: string; label: string; price: number }[];
 };
 
 export type UpdateMenuItemInput = Partial<CreateMenuItemInput>;

@@ -1,53 +1,9 @@
-# Signatures Branch Dashboard
+# Paramount Branch Operations
 
-Authenticated operations dashboard for Signatures branch employees.
+Responsive React/Vite dashboard for invited branch staff. Overview, Orders, Menu, Drivers, History and Settings use authenticated, branch-scoped API requests.
 
-## Local development
+Use Node 22.13+; run `npm ci`, configure `VITE_API_URL` from `.env.example`, then `npm run dev`. Operational sessions remain in memory; refreshing the browser requires signing in again. Backend outages display retry states and never substitute sample records.
 
-1. Start the API from `backend` with `npm.cmd run dev`.
-2. Copy `.env.example` to `.env` if needed.
-3. Start this app with `npm.cmd run dev`.
+Checks: `npm run build` and `npm run lint`.
 
-The browser only needs `VITE_API_URL`. Branch identity must never be placed in a Vite environment variable or accepted from a URL. The API derives it from the authenticated employee.
-
-## Staff authorization
-
-Staff accounts use Supabase Auth. Authorization is stored in protected `app_metadata`:
-
-```json
-{
-  "role": "branch_staff",
-  "branch_id": "the-branches-table-uuid"
-}
-```
-
-Valid roles are `branch_staff` and `branch_manager`. The backend verifies the access token with Supabase, loads the assigned branch by `branch_id`, and scopes orders, menu items, drivers, delivery requests, and branch availability to it.
-
-Do not put roles or branch assignments in `user_metadata`; customers can edit that metadata themselves.
-
-## Creating a staff account
-
-An authenticated owner/admin can create an employee using:
-
-```http
-POST /api/admin/staff
-Authorization: Bearer <owner-or-admin-access-token>
-Content-Type: application/json
-
-{
-  "email": "employee@signatures.co.zw",
-  "password": "a-strong-initial-password",
-  "fullName": "Employee Name",
-  "role": "branch_staff",
-  "branchCode": "YOUR-BRANCH-CODE"
-}
-```
-
-The API resolves the branch code once, stores its UUID in Supabase Auth `app_metadata`, and the employee can then use the dashboard login screen.
-
-## Verification
-
-```powershell
-npm.cmd run build
-npm.cmd run lint
-```
+See [shared setup and API contracts](../../docs/OPERATIONS.md) and [the screen inventory](../../docs/UI_INVENTORY.md). The disposable local preview uses explicitly labelled test data; it is separate from hosted Supabase verification.

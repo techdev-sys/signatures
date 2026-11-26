@@ -16,15 +16,19 @@ function serializeSession(session: Session) {
 }
 
 export async function serializeDriver(user: User, accessToken: string) {
-  const driver = await loadAuthenticatedDriver(
-    user,
-    createUserSupabaseClient(accessToken),
-  );
+  const db = createUserSupabaseClient(accessToken);
+  const driver = await loadAuthenticatedDriver(user, db);
+  const { data: branch } = await db
+    .from('branches')
+    .select('id, name, code, address, phone')
+    .eq('id', driver.branch_id)
+    .maybeSingle();
 
   return {
     id: user.id,
     email: user.email ?? driver.email ?? '',
     driver,
+    branch: branch ?? null,
   };
 }
 

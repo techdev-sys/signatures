@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "driver_app",
+    "name": "Paramount Driver",
     "slug": "driver_app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,13 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "scheme": "paramount-driver"
   }
 }

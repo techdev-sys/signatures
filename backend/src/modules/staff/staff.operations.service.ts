@@ -1,3 +1,4 @@
+import { supabase as systemDb } from '../../database/supabase.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export async function getStaffDriversAndDeliveries(
@@ -63,24 +64,38 @@ export async function getStaffDriversAndDeliveries(
 
 export async function updateStaffBranchAvailability(
   branchId: string,
-  input: { isOpen?: boolean; acceptingOrders?: boolean },
+  input: { isOpen?: boolean; acceptingOrders?: boolean; phone?: string; address?: string },
   db: SupabaseClient,
 ) {
-  const update: Record<string, boolean> = {};
+  const update: Record<string, boolean | string> = {};
+  const contact: Record<string, string> = {};
+  if (typeof input.phone === 'string') contact.phone = input.phone;
+  if (typeof input.address === 'string') contact.address = input.address;
   if (typeof input.isOpen === 'boolean') update.is_open = input.isOpen;
   if (typeof input.acceptingOrders === 'boolean') {
     update.accepting_orders = input.acceptingOrders;
   }
 
-  if (Object.keys(update).length === 0) {
-    throw new Error('No valid branch availability changes were provided');
+  if (Object.keys(update).length === 0 && Object.keys(contact).length === 0) {
+    throw new Error('No valid branch changes were provided');
+  }
+
+  if (Object.keys(update).length) {
+    const { error: availabilityError } = await db.from('branches').update(update).eq('id', branchId);
+    if (availabilityError) throw new Error(`Failed to update branch availability: ${availabilityError.message}`);
+  }
+
+  // Managers have no database grant on contact columns. The route already
+  // requires a branch manager and branchId comes from their verified session.
+  if (Object.keys(contact).length) {
+    const { error: contactError } = await systemDb.from('branches').update(contact).eq('id', branchId);
+    if (contactError) throw new Error(`Failed to update branch details: ${contactError.message}`);
   }
 
   const { data, error } = await db
     .from('branches')
-    .update(update)
+    .select('id, name, code, address, city, phone, is_open, accepting_orders')
     .eq('id', branchId)
-    .select('id, name, code, address, city, is_open, accepting_orders')
     .single();
 
   if (error || !data) {

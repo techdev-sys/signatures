@@ -125,7 +125,7 @@ function LoginScreen({
       <section className="login-story">
         <div className="brand-lockup light">
           <span className="brand-mark"><Store size={22} /></span>
-          <div><strong>SIGNATURES</strong><small>OWNER CONSOLE</small></div>
+          <div><strong>Paramount</strong><small>SIGNATURE · OWNER CONSOLE</small></div>
         </div>
         <div className="story-copy">
           <span className="eyebrow">One business. One clear view.</span>
@@ -210,7 +210,7 @@ function Dashboard({
         <button className="mobile-close" onClick={() => setMenuOpen(false)}><X /></button>
         <div className="brand-lockup">
           <span className="brand-mark"><Store size={21} /></span>
-          <div><strong>SIGNATURES</strong><small>ADMIN</small></div>
+          <div><strong>Paramount</strong><small>SIGNATURE · ADMIN</small></div>
         </div>
         <nav>
           <button type="button" className={view === 'overview' ? 'active' : ''} onClick={() => openView('overview')}><LayoutDashboard size={19} />Overview</button>
@@ -235,7 +235,7 @@ function Dashboard({
         <>
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMenuOpen(true)}><Menu /></button>
-          <div><span className="eyebrow orange">BUSINESS OVERVIEW</span><h1>Good day, {admin.fullName.split(' ')[0]}</h1><p>Here is what is happening across Signatures.</p></div>
+          <div><span className="eyebrow orange">BUSINESS OVERVIEW</span><h1>Good day, {admin.fullName.split(' ')[0]}</h1><p>Here is what is happening across Paramount Signature.</p></div>
           <div className="top-actions">
             <div className="period-toggle">
               <button className={period === 'today' ? 'active' : ''} onClick={() => setPeriod('today')}>Today</button>
@@ -352,7 +352,7 @@ function DriversView({ onOpenMenu }: { onOpenMenu: () => void }) {
     <>
       <header className="topbar">
         <button className="mobile-menu" onClick={onOpenMenu}><Menu /></button>
-        <div><span className="eyebrow orange">DRIVER ACCESS</span><h1>Drivers</h1><p>Give drivers a login for the Signatures driver app.</p></div>
+        <div><span className="eyebrow orange">DRIVER ACCESS</span><h1>Drivers</h1><p>Give drivers a login for the Paramount driver app.</p></div>
         <div className="top-actions">
           <button className="refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? 'spin' : ''} size={18} />Refresh</button>
         </div>

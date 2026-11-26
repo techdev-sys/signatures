@@ -54,7 +54,7 @@ export async function loadAssignedBranch(user: User) {
 
   const { data, error } = await supabase
     .from('branches')
-    .select('id, name, code, address, city, is_open, accepting_orders')
+    .select('id, name, code, address, city, phone, is_open, accepting_orders')
     .eq('id', branchId)
     .single();
 
