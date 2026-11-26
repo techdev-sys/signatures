@@ -290,3 +290,49 @@ button { cursor: pointer; }
 .primary-button, .small-button, .error-state button { color: #FFF4DF; }
 .primary-button:hover, .small-button:hover { background: #3A2A1C; }
 .period-toggle button.active { color: #30251C; background: #F4EEE3; }
+
+/* Branches / Orders / Deliveries list pages */
+.sidebar nav button { cursor: pointer; }
+.sidebar nav button span { margin-left: auto; min-width: 23px; height: 21px; display: grid; place-items: center; border-radius: 20px; color: #2B1E14; background: #C6A77E; font-size: 10px; }
+.panel-heading button, .link-button { cursor: pointer; }
+.link-button { padding: 0; border: 0; color: var(--orange); background: transparent; font-size: inherit; font-weight: 800; }
+.list-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.search-field { flex: 1 1 260px; height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 13px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); background: #EAE3D6; }
+.search-field input { flex: 1; min-width: 0; border: 0; outline: none; color: #30251C; background: transparent; font-size: 13px; }
+.list-select { height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; color: #30251C; background: #EAE3D6; font: inherit; font-size: 12px; cursor: pointer; }
+.list-row { width: 100%; min-height: 64px; display: grid; align-items: center; gap: 12px; padding: 0 6px; border: 0; border-bottom: 1px solid #E2D7C5; color: #5A4634; background: transparent; font: inherit; font-size: 11px; text-align: left; }
+.list-row.table-head { min-height: 38px; color: #8A7560; font-size: 9px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.list-row.branch-cols { grid-template-columns: minmax(170px, 2fr) 1fr 1.1fr 1fr 1fr 24px; }
+.list-row.order-cols { grid-template-columns: minmax(170px, 2fr) 1fr 1fr .8fr .9fr 24px; }
+.list-row.clickable { cursor: pointer; border-radius: 10px; transition: background .15s; }
+.list-row.clickable:hover, .list-row.expanded { background: #E8DFCF; }
+.list-row .branch-name { display: flex; align-items: center; gap: 10px; }
+.list-row .branch-name strong { display: block; color: #30251C; font-size: 13px; }
+.list-row .branch-name small { color: #8A7560; font-size: 10px; }
+.list-row .money { color: #30251C; font-weight: 800; }
+.list-row .muted { color: #8A7560; }
+.row-chevron { display: grid; place-items: center; color: #8A7560; transition: transform .15s; }
+.list-row.expanded .row-chevron { transform: rotate(180deg); }
+.row-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 28px; margin: 4px 0 10px; padding: 16px 18px; border: 1px solid #DCCFBA; border-radius: 14px; background: #EFE7D9; font-size: 12px; color: #4A3828; }
+.row-detail dl { display: grid; gap: 10px; margin: 0; }
+.row-detail dt { color: #8A7560; font-size: 9px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.row-detail dd { margin: 2px 0 0; }
+.detail-items { display: grid; gap: 7px; align-content: start; }
+.detail-items > div { display: flex; justify-content: space-between; gap: 12px; }
+.detail-sum { padding-top: 6px; border-top: 1px dashed #CFC0A8; color: #78604A; }
+.detail-sum + .detail-sum { border-top: 0; padding-top: 0; }
+.detail-sum.total { color: #30251C; font-size: 13px; }
+.detail-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.detail-steps li { display: flex; justify-content: space-between; gap: 12px; padding-left: 18px; position: relative; color: #8A7560; }
+.detail-steps li::before { content: ''; position: absolute; left: 0; top: 4px; width: 9px; height: 9px; border: 2px solid #CFC0A8; border-radius: 50%; }
+.detail-steps li.done { color: #30251C; }
+.detail-steps li.done::before { border-color: #466338; background: #466338; }
+.status-delivered, .status-completed { color: #466338; background: #DCE3CF; }
+.status-cancelled, .status-rejected { color: #A53D28; background: #F1DCD2; }
+@media (max-width: 780px) {
+  .list-row.branch-cols, .list-row.order-cols { padding: 12px 6px; grid-template-columns: 1fr 1fr; }
+  .list-row .branch-name { grid-column: 1 / -1; }
+  .list-row .row-chevron { display: none; }
+  .list-row.table-head { display: none; }
+  .list-row > span[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: #8A7560; font-size: 8px; text-transform: uppercase; }
+}

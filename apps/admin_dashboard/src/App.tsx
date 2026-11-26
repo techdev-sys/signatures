@@ -40,8 +40,9 @@ import {
   type AdminOverview,
   type AdminUser,
 } from './services/adminApi';
+import { BranchesView, DeliveriesView, OrdersView } from './views/ListViews';
 
-type View = 'overview' | 'drivers';
+type View = 'overview' | 'branches' | 'orders' | 'deliveries' | 'drivers';
 
 const money = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -214,9 +215,9 @@ function Dashboard({
         </div>
         <nav>
           <button type="button" className={view === 'overview' ? 'active' : ''} onClick={() => openView('overview')}><LayoutDashboard size={19} />Overview</button>
-          <a><Building2 size={19} />Branches<span>4</span></a>
-          <a><ClipboardList size={19} />Orders</a>
-          <a><Bike size={19} />Deliveries</a>
+          <button type="button" className={view === 'branches' ? 'active' : ''} onClick={() => openView('branches')}><Building2 size={19} />Branches{overview ? <span>{overview.branchPerformance.length}</span> : null}</button>
+          <button type="button" className={view === 'orders' ? 'active' : ''} onClick={() => openView('orders')}><ClipboardList size={19} />Orders</button>
+          <button type="button" className={view === 'deliveries' ? 'active' : ''} onClick={() => openView('deliveries')}><Bike size={19} />Deliveries</button>
           <button type="button" className={view === 'drivers' ? 'active' : ''} onClick={() => openView('drivers')}><Users size={19} />Drivers</button>
         </nav>
         <div className="sidebar-foot">
@@ -231,6 +232,12 @@ function Dashboard({
       <main className="dashboard-main">
         {view === 'drivers' ? (
           <DriversView onOpenMenu={() => setMenuOpen(true)} />
+        ) : view === 'branches' ? (
+          <BranchesView onOpenMenu={() => setMenuOpen(true)} />
+        ) : view === 'orders' ? (
+          <OrdersView onOpenMenu={() => setMenuOpen(true)} />
+        ) : view === 'deliveries' ? (
+          <DeliveriesView onOpenMenu={() => setMenuOpen(true)} />
         ) : (
         <>
         <header className="topbar">
@@ -250,7 +257,7 @@ function Dashboard({
         ) : !overview ? (
           <section className="loading-panel">Loading live business data...</section>
         ) : (
-          <OverviewContent overview={overview} />
+          <OverviewContent overview={overview} onOpen={openView} />
         )}
         </>
         )}
@@ -259,7 +266,7 @@ function Dashboard({
   );
 }
 
-function OverviewContent({ overview }: { overview: AdminOverview }) {
+function OverviewContent({ overview, onOpen }: { overview: AdminOverview; onOpen: (view: View) => void }) {
   const metrics = overview.metrics;
   const statusEntries = Object.entries(overview.statusCounts);
   const maxStatus = Math.max(1, ...statusEntries.map(([, count]) => count));
@@ -275,7 +282,7 @@ function OverviewContent({ overview }: { overview: AdminOverview }) {
 
       <section className="content-grid">
         <article className="panel branch-panel">
-          <div className="panel-heading"><div><span className="eyebrow">BRANCH NETWORK</span><h2>Branch performance</h2></div><button>View all <ChevronRight size={16} /></button></div>
+          <div className="panel-heading"><div><span className="eyebrow">BRANCH NETWORK</span><h2>Branch performance</h2></div><button type="button" onClick={() => onOpen('branches')}>View all <ChevronRight size={16} /></button></div>
           <div className="branch-table">
             <div className="table-row table-head"><span>Branch</span><span>Orders</span><span>Active</span><span>Drivers</span><span>Order value</span></div>
             {overview.branchPerformance.map((branch) => (
@@ -305,7 +312,7 @@ function OverviewContent({ overview }: { overview: AdminOverview }) {
       </section>
 
       <section className="panel recent-panel">
-        <div className="panel-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div><span className="updated">Updated {new Date(overview.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+        <div className="panel-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div><span className="updated"><button type="button" className="link-button" onClick={() => onOpen('orders')}>All orders</button> · Updated {new Date(overview.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
         <div className="orders-list">
           {overview.recentOrders.length === 0 ? <p className="empty-copy">No orders in this period.</p> : overview.recentOrders.map((order) => (
             <div className="order-row" key={order.id}>

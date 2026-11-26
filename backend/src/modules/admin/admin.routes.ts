@@ -13,6 +13,9 @@ import {
 } from '../../security/schemas.js';
 import {
   createDriverAccountController,
+  listAdminBranchesController,
+  listAdminDeliveriesController,
+  listAdminOrdersController,
   getAdminOverviewController,
   createBranchStaffController,
   getCurrentAdminController,
@@ -58,3 +61,6 @@ adminRouter.post(
   validateBody(createDriverAccountSchema),
   createDriverAccountController,
 );
+adminRouter.get('/branches', requireAdminAuth, listAdminBranchesController);
+adminRouter.get('/orders', requireAdminAuth, listAdminOrdersController);
+adminRouter.get('/deliveries', requireAdminAuth, listAdminDeliveriesController);

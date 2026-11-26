@@ -213,3 +213,41 @@ export async function createDriverAccount(input: {
   });
   return readResponse<{ email: string; driverCode: string; fullName: string }>(response);
 }
+
+export type ListPeriod = 'today' | 'week' | 'month';
+
+export type AdminBranch = {
+  id: string; name: string; code: string; address: string | null; city: string | null; phone: string | null; email: string | null;
+  isOpen: boolean; acceptingOrders: boolean; updatedAt: string;
+  weekOrders: number; activeOrders: number; weekSales: number;
+  drivers: number; driversOnline: number; menuItems: number; menuUnavailable: number;
+};
+
+export type AdminOrder = {
+  id: string; orderNumber: string; type: string; status: string;
+  customerName: string; customerPhone: string | null; deliveryAddress: string | null;
+  subtotal: number; deliveryFee: number; total: number; paymentMethod: string | null; paymentStatus: string;
+  notes: string | null; createdAt: string; updatedAt: string; branchName: string; branchCode: string | null;
+  items: { id: string; name: string; variant: string | null; quantity: number; unitPrice: number; totalPrice: number }[];
+};
+
+export type AdminDelivery = {
+  id: string; status: string; deliveryAddress: string | null; distanceKm: number | null; estimatedMinutes: number | null;
+  driverEarnings: number | null; requestedAt: string | null; acceptedAt: string | null; arrivedAt: string | null;
+  pickedUpAt: string | null; deliveredAt: string | null; createdAt: string;
+  driverName: string | null; driverCode: string | null; driverPhone: string | null;
+  orderNumber: string | null; customerName: string | null; customerPhone: string | null; orderTotal: number | null;
+  branchName: string | null; branchCode: string | null;
+};
+
+export async function listBranches() {
+  return readResponse<AdminBranch[]>(await adminFetch('/admin/branches'));
+}
+
+export async function listOrders(period: ListPeriod) {
+  return readResponse<AdminOrder[]>(await adminFetch(`/admin/orders?period=${period}`));
+}
+
+export async function listDeliveries(period: ListPeriod) {
+  return readResponse<AdminDelivery[]>(await adminFetch(`/admin/deliveries?period=${period}`));
+}

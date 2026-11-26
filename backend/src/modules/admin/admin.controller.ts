@@ -13,7 +13,10 @@ import {
 } from './admin.auth.service.js';
 import {
   getAdminOverview,
+  listBranchesForAdmin,
+  listDeliveriesForAdmin,
   listDriversForAdmin,
+  listOrdersForAdmin,
   type AdminPeriod,
 } from './admin.service.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
@@ -234,3 +237,22 @@ export async function createDriverAccountController(
     return res.status(400).json({ success: false, message: message(error) });
   }
 }
+
+function listPeriod(value: unknown): AdminPeriod | 'month' {
+  return value === 'today' || value === 'week' ? value : 'month';
+}
+
+function listController(label: string, load: (req: Request) => Promise<unknown>) {
+  return async (req: Request, res: Response) => {
+    try {
+      return res.status(200).json({ success: true, data: await load(req) });
+    } catch (error) {
+      console.error(`Failed to load ${label}:`, error);
+      return res.status(500).json({ success: false, message: message(error) });
+    }
+  };
+}
+
+export const listAdminBranchesController = listController('branches', () => listBranchesForAdmin());
+export const listAdminOrdersController = listController('orders', (req) => listOrdersForAdmin(listPeriod(req.query.period)));
+export const listAdminDeliveriesController = listController('deliveries', (req) => listDeliveriesForAdmin(listPeriod(req.query.period)));

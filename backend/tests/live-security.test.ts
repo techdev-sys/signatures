@@ -498,6 +498,30 @@ test('workflow: admin lists drivers and creates a driver-app login', async () =>
   assert.equal(relisted.body.data.find((d: any) => d.driverCode === f.unlinkedDriver.code)?.hasAccount, true);
 });
 
+test('workflow: admin branches, orders and deliveries lists', async () => {
+  for (const path of ['/admin/branches', '/admin/orders', '/admin/deliveries']) {
+    assert.equal((await api('GET', path)).status, 401, `${path} without a login`);
+    for (const token of [f.custA.token, f.chtManager.token, f.driverA.token]) {
+      assert.equal((await api('GET', path, token)).status, 403, `non-admin opened ${path}`);
+    }
+  }
+
+  const branches = await api('GET', '/admin/branches', f.admin.token);
+  assert.equal(branches.status, 200, JSON.stringify(branches.body));
+  const cbd = branches.body.data.find((b: any) => b.code === 'SIG-CBD-001');
+  assert.ok(cbd && typeof cbd.isOpen === 'boolean' && cbd.menuItems > 0, 'CBD branch row incomplete');
+
+  const orders = await api('GET', '/admin/orders?period=month', f.admin.token);
+  assert.equal(orders.status, 200, JSON.stringify(orders.body));
+  const order = orders.body.data.find((o: any) => o.orderNumber === f.orderBDelivery.number);
+  assert.ok(order, 'seeded order missing from admin orders');
+  assert.ok(Array.isArray(order.items), 'order items missing');
+
+  const deliveries = await api('GET', '/admin/deliveries?period=month', f.admin.token);
+  assert.equal(deliveries.status, 200, JSON.stringify(deliveries.body));
+  assert.ok(deliveries.body.data.some((d: any) => d.id === f.orderBDelivery.deliveryId && d.orderNumber === f.orderBDelivery.number), 'seeded delivery missing from admin deliveries');
+});
+
 // ---------------------------------------------------------------------------
 // 4. Customer A cannot access Customer B
 // ---------------------------------------------------------------------------
