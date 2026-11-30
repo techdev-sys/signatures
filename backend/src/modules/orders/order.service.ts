@@ -12,13 +12,6 @@ import type {
   CreateOrderItemInput,
 } from './order.types.js';
 
-function generateOrderNumber() {
-  const timestamp = Date.now().toString().slice(-6);
-  const random = Math.floor(10 + Math.random() * 90);
-
-  return `SIG-${timestamp}${random}`;
-}
-
 function calculateItemTotal(item: CreateOrderItemInput) {
   return item.unitPrice * item.quantity;
 }
@@ -227,7 +220,7 @@ export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
 
   const total = subtotal + deliveryFee;
 
-  const orderNumber = generateOrderNumber();
+  // order_number is assigned by the database (SIG-1001, SIG-1002, ...).
 
   // ---------------------------------------------------------
   // 4. Create order
@@ -236,8 +229,6 @@ export async function createOrder(input: CreateOrderInput, db: SupabaseClient) {
   const { data: order, error: orderError } = await db
     .from('orders')
     .insert({
-      order_number: orderNumber,
-
       branch_id: branch.id,
 
       order_type: input.orderType,

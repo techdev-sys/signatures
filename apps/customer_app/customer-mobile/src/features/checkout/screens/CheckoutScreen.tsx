@@ -72,6 +72,7 @@ export function CheckoutScreen() {
         { title: 'Choose cash payment', complete: paymentMethod?.id === 'cash', target: 'Payment' as const },
     ];
     const missing = requirements.find(requirement => !requirement.complete);
+    const completedRequirements = requirements.filter(requirement => requirement.complete).length;
     const guidance = !items.length ? 'Your tray is empty. Add something from the menu to continue.'
         : missing ? missing.title
         : !venue?.is_open || !venue.accepting_orders ? 'This venue is not accepting orders. Choose another venue.'
@@ -89,6 +90,11 @@ export function CheckoutScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <Text style={styles.caption}>YOUR ORDER, YOUR WAY</Text><Text style={styles.heading}>The final details.</Text>
             <Text style={styles.detail}>{itemCount} {itemCount === 1 ? 'item' : 'items'} in your tray. Choose how it reaches you.</Text>
+            <View accessibilityLabel={`Checkout setup: ${completedRequirements} of ${requirements.length} steps complete`} style={styles.progressCard}>
+                <View style={styles.progressTop}><Text style={styles.progressTitle}>{missing ? 'NEXT STEP' : 'ORDER DETAILS'}</Text><Text style={styles.progressCount}>{completedRequirements} / {requirements.length} ready</Text></View>
+                <View style={styles.progressTrack}>{requirements.map((requirement, index) => <View key={requirement.title} style={[styles.progressSegment, index < completedRequirements && styles.progressSegmentDone]} />)}</View>
+                <Text style={styles.progressHint}>{missing ? `Add ${missing.title.toLowerCase()} to continue` : 'Your order details are ready to review'}</Text>
+            </View>
             <View style={styles.options}>{(['delivery', 'pickup'] as const).map(type => <Pressable key={type} accessibilityRole="radio" aria-checked={orderType === type} accessibilityState={{ checked: orderType === type }} style={[styles.option, type === orderType && styles.selected]} onPress={() => { setOrderType(type); setError(''); }}>
                 <Ionicons name={type === 'delivery' ? 'bicycle-outline' : 'bag-handle-outline'} size={26} color={colors.primary} />
                 <Text style={styles.value}>{type === 'delivery' ? 'Bring it to me' : 'I’ll collect'}</Text><Text style={styles.small}>{type === 'delivery' ? 'Delivery to your door' : 'No delivery charge'}</Text>
@@ -113,7 +119,10 @@ export function CheckoutScreen() {
             {missing ? <Pressable accessibilityRole="button" style={styles.nextStep} onPress={() => navigation.navigate(missing.target)}><Text style={styles.value}>{missing.title}</Text><Ionicons name="arrow-forward" size={18} color={colors.primary} /></Pressable> : !items.length ? <Pressable accessibilityRole="button" style={styles.nextStep} onPress={() => navigation.navigate('Restaurant')}><Text style={styles.value}>Explore the menu</Text><Ionicons name="arrow-forward" size={18} color={colors.primary} /></Pressable> : venue && (!venue.is_open || !venue.accepting_orders) ? <Pressable accessibilityRole="button" style={styles.nextStep} onPress={() => navigation.navigate('Venue')}><Text style={styles.value}>Choose another venue</Text><Ionicons name="arrow-forward" size={18} color={colors.primary} /></Pressable> : null}
             <Text style={styles.small}>Prices and availability are checked when you place your order.</Text>
         </ScrollView>
-        <View style={styles.bottom}><View style={styles.bottomInner}><Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: submitting }} style={styles.place} disabled={disabled} onPress={placeOrder}><Text style={styles.placePrice}>${total.toFixed(2)}</Text><Text style={styles.placeText}>{submitting ? 'Confirming…' : 'Place order'}</Text>{!submitting && <Ionicons name="arrow-forward" size={20} color={colors.onDark} />}</Pressable></View></View>
+        <View style={styles.bottom}><View style={styles.bottomInner}>
+            {disabled && !submitting && <Text style={styles.actionHint}>{missing ? `Next: ${missing.title}` : !items.length ? 'Add items to your tray to continue' : !venue?.is_open || !venue.accepting_orders ? 'Choose an open venue to continue' : orderType === 'delivery' && !addressReady ? 'Add a delivery address to continue' : 'Review the details above to continue'}</Text>}
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: submitting }} style={[styles.place, disabled && styles.placeDisabled]} disabled={disabled} onPress={placeOrder}><Text style={styles.placePrice}>${total.toFixed(2)}</Text><Text style={styles.placeText}>{submitting ? 'Confirming…' : 'Place order'}</Text>{!submitting && <Ionicons name="arrow-forward" size={20} color={colors.onDark} />}</Pressable>
+        </View></View>
     </SafeAreaView>;
 }
 const styles = StyleSheet.create({
@@ -135,9 +144,16 @@ const styles = StyleSheet.create({
     note: { backgroundColor: colors.surfaceSecondary, padding: 18, gap: 12, borderRadius: 14, flexDirection: 'row' },
     errorCard: { borderWidth: 1, borderColor: colors.error, backgroundColor: colors.surface, padding: 18, gap: 12, borderRadius: 12 }, errorText: { color: colors.error, fontFamily: fonts.medium, fontSize: 14, lineHeight: 22 },
     reviewButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }, guidance: { flexDirection: 'row', gap: 9 },
-    nextStep: { minHeight: 50, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-    bottom: { paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, bottomInner: { width: '100%', maxWidth: 572, alignSelf: 'center' },
+    nextStep: { minHeight: 58, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.surfaceSecondary, borderRadius: 12, paddingHorizontal: 17, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    progressCard: { padding: 16, borderRadius: 14, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border, gap: 9 },
+    progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, progressTitle: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.4, color: colors.primary },
+    progressCount: { fontFamily: fonts.semibold, fontSize: 12, color: colors.text }, progressTrack: { flexDirection: 'row', gap: 5 },
+    progressSegment: { flex: 1, height: 5, borderRadius: 3, backgroundColor: colors.surface }, progressSegmentDone: { backgroundColor: colors.success },
+    progressHint: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
+    bottom: { paddingHorizontal: 24, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, bottomInner: { width: '100%', maxWidth: 572, alignSelf: 'center', gap: 7 },
+    actionHint: { fontFamily: fonts.semibold, color: colors.textSecondary, fontSize: 12, textAlign: 'center' },
     place: { minHeight: 62, padding: 18, backgroundColor: colors.cta, borderWidth: 1, borderColor: colors.ctaBorder, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    placeDisabled: { opacity: 0.58 },
     placePrice: { fontFamily: fonts.heavy, color: colors.onDark, fontSize: 21 }, placeText: { fontFamily: fonts.bold, color: colors.onDark, fontSize: 15 },
 });
 

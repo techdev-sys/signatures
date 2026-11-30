@@ -19,6 +19,7 @@ import { IngredientLine } from '../../../components/TrayBar';
 import { dishOptions, ingredientLine } from '../../../sample-data/dishDetails';
 import { mockFeatures } from '../../../services/mockFeatures';
 import { CustomiseMeal } from '../components/CustomiseMeal';
+import { NearestForDish } from '../components/NearestForDish';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FoodDetails'>;
 
@@ -80,6 +81,7 @@ export function LiveFoodDetails() {
           <Text style={styles.title}>{name}</Text>
           <Text style={styles.description}>This dish isn't on the current menu. Return to the menu to see what's available today.</Text>
           <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => navigation.navigate('Restaurant')}><Text style={styles.secondaryText}>Back to the menu</Text></Pressable>
+          {venue && <NearestForDish dish={name} title="Get it from another branch" />}
         </View> : <>
           <Text style={styles.title}>{item.name}</Text>
           {line ? <IngredientLine line={line} style={{ marginTop: 9, fontSize: 11, lineHeight: 15 }} /> : <Text style={styles.subtitle}>{item.category.toUpperCase()} · PREPARED YOUR WAY</Text>}
@@ -102,11 +104,15 @@ export function LiveFoodDetails() {
             </View>
           </>}
           <CustomiseMeal remove={custom.remove} add={custom.add} removed={removed} added={added} onRemoved={setRemoved} onAdded={setAdded} />
-          {!venue && <Pressable accessibilityRole="button" style={styles.venuePrompt} onPress={() => navigation.navigate('Venue')}>
-            <Ionicons name="storefront-outline" size={20} color={colors.primary} />
-            <Text style={styles.venuePromptText}>Choose a branch to order this dish</Text>
-            <Ionicons name="arrow-forward" size={18} color={colors.primary} />
-          </Pressable>}
+          {!venue && <>
+            <NearestForDish dish={item.name} />
+            <Pressable accessibilityRole="button" style={styles.venuePrompt} onPress={() => navigation.navigate('Venue')}>
+              <Ionicons name="storefront-outline" size={20} color={colors.primary} />
+              <Text style={styles.venuePromptText}>Or choose a branch yourself</Text>
+              <Ionicons name="arrow-forward" size={18} color={colors.primary} />
+            </Pressable>
+          </>}
+          {venue && !item.available && <NearestForDish dish={item.name} title="Get it from another branch" />}
         </>}
       </View>
     </ScrollView>

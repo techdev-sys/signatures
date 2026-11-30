@@ -9,8 +9,10 @@ import {
   signInCustomer,
   signOutCustomer,
   signUpCustomer,
+  updateCustomer,
 } from './auth.service.js';
 import { publicErrorMessage } from '../../security/errors.js';
+import { recordAuditEvent } from '../audit/audit.service.js';
 
 function errorMessage(error: unknown) {
   return publicErrorMessage(error, 'Authentication request failed');
@@ -142,6 +144,35 @@ export async function getCustomerController(
     return res.status(400).json({
       success: false,
       message: errorMessage(error),
+    });
+  }
+}
+
+export async function updateCustomerController(
+  req: Request,
+  res: Response,
+) {
+  try {
+    const { customer } = getCustomerRequest(req);
+    const updated = await updateCustomer(customer, req.body);
+
+    await recordAuditEvent(req, {
+      actorUserId: customer.id,
+      actorRole: 'customer',
+      action: 'customer.profile_updated',
+      entityType: 'profile',
+      entityId: updated.profileId,
+      metadata: { fields: Object.keys(req.body) },
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: updated,
+    });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: publicErrorMessage(error, 'Failed to update profile'),
     });
   }
 }

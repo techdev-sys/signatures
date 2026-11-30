@@ -235,6 +235,19 @@ export async function authenticatedFetch(
   return response;
 }
 
+export async function updateProfile(changes: {
+  fullName?: string;
+  phone?: string;
+}) {
+  const response = await authenticatedFetch(`${API_URL}/auth/me`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+
+  return readResponse<Customer>(response);
+}
+
 export async function signOut() {
   const session = await loadStoredSession();
 

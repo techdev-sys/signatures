@@ -113,6 +113,24 @@ export const deliveryStatusSchema = z.strictObject({
   status: z.enum(['arrived_at_restaurant', 'picked_up', 'on_the_way', 'delivered']),
 });
 
+export const nearbyBranchesSchema = z.strictObject({
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  dish: z.string().trim().min(1).max(120).optional(),
+});
+
+export const customerProfileSchema = z.strictObject({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  // An empty string clears the phone number.
+  phone: z.union([
+    z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number'),
+    z.literal(''),
+  ]).optional(),
+}).refine(
+  (value) => Object.keys(value).length > 0,
+  'At least one profile field is required',
+);
+
 export const driverProfileSchema = z.strictObject({
   isOnline: z.boolean().optional(),
   fullName: z.string().trim().min(2).max(120).optional(),

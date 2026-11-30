@@ -252,7 +252,8 @@ export async function listDriversForAdmin() {
   });
 }
 
-function listStart(period: AdminPeriod | 'month') {
+function listStart(period: AdminPeriod | 'month' | 'all') {
+  if (period === 'all') return new Date(0).toISOString();
   return period === 'month'
     ? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
     : periodStart(period);
@@ -299,7 +300,7 @@ export async function listBranchesForAdmin() {
   });
 }
 
-export async function listOrdersForAdmin(period: AdminPeriod | 'month') {
+export async function listOrdersForAdmin(period: AdminPeriod | 'month' | 'all') {
   const { data, error } = await supabase
     .from('orders')
     .select(`
@@ -345,7 +346,7 @@ export async function listOrdersForAdmin(period: AdminPeriod | 'month') {
   });
 }
 
-export async function listDeliveriesForAdmin(period: AdminPeriod | 'month') {
+export async function listDeliveriesForAdmin(period: AdminPeriod | 'month' | 'all') {
   const { data, error } = await supabase
     .from('deliveries')
     .select(`

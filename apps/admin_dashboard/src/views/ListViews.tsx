@@ -72,9 +72,9 @@ function Page({ eyebrow, title, intro, onOpenMenu, loading, onRefresh, actions, 
 function PeriodToggle({ value, onChange }: { value: ListPeriod; onChange: (value: ListPeriod) => void }) {
   return (
     <div className="period-toggle">
-      {(['today', 'week', 'month'] as const).map((option) => (
+      {(['today', 'week', 'month', 'all'] as const).map((option) => (
         <button key={option} className={value === option ? 'active' : ''} onClick={() => onChange(option)}>
-          {option === 'today' ? 'Today' : option === 'week' ? '7 days' : '30 days'}
+          {option === 'today' ? 'Today' : option === 'week' ? '7 days' : option === 'month' ? '30 days' : 'All time'}
         </button>
       ))}
     </div>
@@ -163,7 +163,7 @@ function BranchRow({ branch, expanded, onToggle }: { branch: AdminBranch; expand
 /* ---------------- Orders ---------------- */
 
 export function OrdersView({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const [period, setPeriod] = useState<ListPeriod>('today');
+  const [period, setPeriod] = useState<ListPeriod>('all');
   const load = useCallback(() => listOrders(period), [period]);
   const { data, loading, error, reload } = useList(load);
   const [search, setSearch] = useState('');
@@ -241,7 +241,7 @@ function OrderRow({ order, expanded, onToggle }: { order: AdminOrder; expanded: 
 /* ---------------- Deliveries ---------------- */
 
 export function DeliveriesView({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const [period, setPeriod] = useState<ListPeriod>('today');
+  const [period, setPeriod] = useState<ListPeriod>('all');
   const load = useCallback(() => listDeliveries(period), [period]);
   const { data, loading, error, reload } = useList(load);
   const [search, setSearch] = useState('');

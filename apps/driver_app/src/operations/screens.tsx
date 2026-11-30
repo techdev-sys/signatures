@@ -225,13 +225,23 @@ function JobView({ job }: { job: Delivery }) {
   const collecting = job.status === 'heading_to_restaurant' || job.status === 'arrived_at_restaurant';
   const handover = job.status === 'on_the_way' && atDoor;
   const step = collecting ? 0 : handover ? 2 : 1;
+  const allItemsChecked = ticked.length === job.orders.order_items.length;
+  const actionGuidance = job.status === 'heading_to_restaurant'
+    ? { title: 'Next: go to the branch', detail: 'Open the address in Maps, then mark your arrival.' }
+    : job.status === 'arrived_at_restaurant'
+      ? { title: allItemsChecked ? 'Next: take the order' : 'Check every item in the bag', detail: allItemsChecked ? 'Everything is checked. Swipe below when the order is in hand.' : `${ticked.length} of ${job.orders.order_items.length} items checked. Confirm each item before leaving.` }
+      : job.status === 'picked_up'
+        ? { title: 'Next: deliver this order', detail: 'Follow the address below. Collect cash from the customer at handover.' }
+        : handover
+          ? { title: 'Next: collect cash and finish', detail: 'Confirm the amount received, then hold the button below to complete delivery.' }
+          : { title: 'Next: reach the customer', detail: 'Open the address in Maps. When you arrive, tap “I’m at the door”.' };
   const branchPhone = store.identity?.branch.phone;
   const next = () => run(() => store.advance(job));
 
   const footer = (() => {
     switch (job.status) {
       case 'heading_to_restaurant': return <Button disabled={busy} onPress={next}>{busy ? 'Saving…' : 'I’ve arrived'}</Button>;
-      case 'arrived_at_restaurant': return <SwipeAction label="Swipe · order in hand" busy={busy} onConfirm={next} />;
+      case 'arrived_at_restaurant': return <SwipeAction label={allItemsChecked ? 'Swipe · order in hand' : 'Check all items to continue'} disabled={!allItemsChecked} busy={busy} onConfirm={next} />;
       case 'picked_up': return <Button disabled={busy} onPress={next}>{busy ? 'Saving…' : 'Start delivery'}</Button>;
       case 'on_the_way': return atDoor
         ? <HoldAction label="Hold · cash collected" busy={busy} onConfirm={() => run(() => store.advance(job, true))} />
@@ -247,6 +257,14 @@ function JobView({ job }: { job: Delivery }) {
         <Label>{money(job.earnings ?? job.driver_earnings)}</Label>
       </Row>
       <Stepper steps={STEPS} current={step} />
+    </View>
+
+    <View accessibilityLiveRegion="polite" style={s.nextAction}>
+      <View style={s.nextActionIcon}><Text style={s.nextActionArrow}>→</Text></View>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={s.nextActionTitle}>{actionGuidance.title}</Text>
+        <Text style={s.nextActionDetail}>{actionGuidance.detail}</Text>
+      </View>
     </View>
 
     {job.status === 'heading_to_restaurant' && <>
@@ -523,6 +541,11 @@ const s = StyleSheet.create({
   today: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm },
   empty: { paddingVertical: spacing.xxl, gap: 4 },
   request: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md },
+  nextAction: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.espresso, borderRadius: radius.lg, padding: spacing.lg },
+  nextActionIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  nextActionArrow: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 28, color: colors.espresso },
+  nextActionTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 21, color: colors.onDark },
+  nextActionDetail: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.onDarkMuted },
   facts: { flexDirection: 'row', gap: spacing.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg },
   note: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.lg, gap: 4 },
   cashRow: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: spacing.lg, minHeight: 56 },

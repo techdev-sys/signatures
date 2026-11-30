@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { ParamountPressable as Pressable } from '../../../components/ParamountPressable';
 import { useCheckout } from '../../../context/CheckoutContext';
-import { branchName, branchPlace, distanceKm, getVenues, previewVenues, venueHours, type Venue } from '../../../services/venuesApi';
+import { branchName, branchPlace, distanceKm, formatMinutes, getNearby, getVenues, previewVenues, venueHours, type NearbyResult, type Venue } from '../../../services/venuesApi';
 import { getCurrentLocation } from '../../../services/locationService';
 import { Skeleton } from '../../../components/Skeleton';
 import { ParamountDock, dockRoutes } from '../../../components/ParamountTabBar';
@@ -54,16 +54,29 @@ export function VenueScreen() {
     void getVenues(controller.signal).then(data => { if (mounted) setVenues(data); }).catch(() => { if (mounted) setError(true); }).finally(() => { clearTimeout(timeout); if (mounted) setLoading(false); });
     return () => { mounted = false; clearTimeout(timeout); controller.abort(); };
   }, [attempt, preview]);
-  // With a location, list branches nearest first and mark the closest one that delivers there.
+  // Time estimates from the API once we know where the customer is.
+  const [nearby, setNearby] = useState<NearbyResult | null>(null);
+  useEffect(() => {
+    if (!here || preview) { setNearby(null); return; }
+    const controller = new AbortController();
+    void getNearby(here, undefined, controller.signal).then(setNearby).catch(() => setNearby(null));
+    return () => controller.abort();
+  }, [here, preview]);
+  // With a location, list branches fastest first (nearest if times are unavailable) and mark the recommended one.
   const listed = useMemo(() => {
+    const estimates = new Map((nearby?.branches ?? []).map(branch => [branch.code, branch]));
     const withDistance = venues.map(item => ({
       item,
       km: here && item.latitude !== undefined && item.longitude !== undefined ? distanceKm(here, { latitude: item.latitude, longitude: item.longitude }) : undefined,
+      estimate: estimates.get(item.code),
     }));
-    if (here) withDistance.sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity));
-    const nearest = withDistance.find(({ item, km }) => km !== undefined && item.is_open && item.accepting_orders && km <= (item.service_radius_km ?? Infinity));
-    return withDistance.map(entry => ({ ...entry, nearest: entry === nearest, delivers: entry.km === undefined || entry.km <= (entry.item.service_radius_km ?? Infinity) }));
-  }, [venues, here]);
+    if (here) withDistance.sort((a, b) =>
+      (a.estimate?.deliveryMinutes ?? Infinity) - (b.estimate?.deliveryMinutes ?? Infinity) || (a.km ?? Infinity) - (b.km ?? Infinity));
+    const best = nearby?.recommendedCode
+      ? withDistance.find(({ item }) => item.code === nearby.recommendedCode)
+      : withDistance.find(({ item, km }) => km !== undefined && item.is_open && item.accepting_orders && km <= (item.service_radius_km ?? Infinity));
+    return withDistance.map(entry => ({ ...entry, nearest: entry === best, delivers: entry.km === undefined || entry.km <= (entry.item.service_radius_km ?? Infinity) }));
+  }, [venues, here, nearby]);
   return <SafeAreaView style={styles.screen}>
     <View style={styles.top}><Pressable accessibilityLabel="Back" style={styles.back} onPress={() => navigation.goBack()}><Ionicons name="arrow-back" size={22} color={colors.text} /></Pressable><Text style={styles.topLabel}>OUR VENUES</Text><View style={{ width: 44 }} /></View>
     <ScrollView contentContainerStyle={styles.content}>
@@ -77,7 +90,7 @@ export function VenueScreen() {
       {loading && <View accessibilityLabel="Loading venues" style={{ gap: 16 }}>{[0, 1, 2].map(index => <View key={index} style={styles.venue}><Skeleton width={44} height={44} radius={22} /><View style={{ flex: 1, gap: 9 }}><Skeleton width="70%" height={20} /><Skeleton width="40%" height={12} /></View></View>)}</View>}
       {!loading && error && <View style={styles.state}><Ionicons name="storefront-outline" size={32} color={colors.primary} /><Text style={styles.stateTitle}>Venues unavailable</Text><Text accessibilityRole="alert" style={styles.body}>We couldn’t load locations. Please try again.</Text><Pressable style={styles.retry} onPress={() => setAttempt(value => value + 1)}><Text style={styles.retryText}>Try again</Text></Pressable></View>}
       {!loading && !error && venues.length === 0 && <View style={styles.state}><Text style={styles.stateTitle}>No venues listed yet</Text><Pressable style={styles.retry} onPress={() => setAttempt(value => value + 1)}><Text style={styles.retryText}>Refresh</Text></Pressable></View>}
-      {!loading && !error && listed.map(({ item, km, nearest, delivers }) => {
+      {!loading && !error && listed.map(({ item, km, nearest, delivers, estimate }) => {
         const available = item.is_open && item.accepting_orders;
         const selected = item.id === venue?.id;
         const hours = venueHours(item.hours);
@@ -98,8 +111,9 @@ export function VenueScreen() {
               <Text style={styles.badgeText}>{!available ? (item.is_open ? 'Orders paused' : 'Closed') : hours.open === false ? 'Closed now · order ahead' : hours.open ? 'Open now' : 'Accepting orders'}</Text>
             </View>
             {hours.label ? <View style={styles.badge}><Ionicons name="time-outline" size={13} color={colors.textSecondary} /><Text style={styles.badgeText}>{hours.label}</Text></View> : null}
-            {nearest && <View style={[styles.badge, styles.nearestBadge]}><Ionicons name="star" size={12} color={colors.onDark} /><Text style={[styles.badgeText, { color: colors.onDark }]}>Nearest</Text></View>}
+            {nearest && <View style={[styles.badge, styles.nearestBadge]}><Ionicons name="star" size={12} color={colors.onDark} /><Text style={[styles.badgeText, { color: colors.onDark }]}>{nearby?.recommendedCode ? (nearby.recommendedFor === 'pickup' ? 'Nearest to collect' : 'Fastest to you') : 'Nearest'}</Text></View>}
             {km !== undefined && <View style={styles.badge}><Ionicons name="navigate-outline" size={13} color={colors.textSecondary} /><Text style={styles.badgeText}>{km < 10 ? km.toFixed(1) : Math.round(km)} km{delivers ? '' : ' · collection only'}</Text></View>}
+            {estimate && available && <View style={styles.badge}><Ionicons name="bicycle-outline" size={13} color={colors.textSecondary} /><Text style={styles.badgeText}>{estimate.deliveryMinutes !== null ? `~${formatMinutes(estimate.deliveryMinutes)} delivery` : `Ready in ~${formatMinutes(estimate.pickupMinutes)}`}</Text></View>}
           </View>
           {(item.phone || item.mapQuery) && <View style={styles.actions}>
             {item.phone && <Pressable accessibilityRole="link" accessibilityLabel={`Call ${branchName(item.name)}`} style={styles.action} onPress={() => void Linking.openURL(`tel:${item.phone!.replace(/\s/g, '')}`)}>

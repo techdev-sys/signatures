@@ -9,6 +9,7 @@ import {
 } from '../../database/supabase.js';
 import {
   getOrCreateCustomerProfile,
+  updateCustomerProfile,
   type CustomerProfile,
 } from './customerProfile.service.js';
 
@@ -128,6 +129,15 @@ export async function getCustomerProfile(
   user: User,
 ) {
   const profile = await getOrCreateCustomerProfile(user);
+
+  return serializeUser(user, profile);
+}
+
+export async function updateCustomer(
+  user: User,
+  changes: { fullName?: string; phone?: string },
+) {
+  const profile = await updateCustomerProfile(user, changes);
 
   return serializeUser(user, profile);
 }

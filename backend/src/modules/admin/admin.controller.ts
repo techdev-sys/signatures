@@ -238,8 +238,8 @@ export async function createDriverAccountController(
   }
 }
 
-function listPeriod(value: unknown): AdminPeriod | 'month' {
-  return value === 'today' || value === 'week' ? value : 'month';
+function listPeriod(value: unknown): AdminPeriod | 'month' | 'all' {
+  return value === 'today' || value === 'week' || value === 'all' ? value : 'month';
 }
 
 function listController(label: string, load: (req: Request) => Promise<unknown>) {

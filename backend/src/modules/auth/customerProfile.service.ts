@@ -44,6 +44,38 @@ function mapProfile(profile: {
   };
 }
 
+/**
+ * A customer changes only their own name and phone. Email stays tied to the
+ * login (changing it needs Supabase's confirmation flow) and role is never
+ * writable here.
+ */
+export async function updateCustomerProfile(
+  user: User,
+  changes: { fullName?: string; phone?: string },
+): Promise<CustomerProfile> {
+  // Make sure the row exists before updating it.
+  await getOrCreateCustomerProfile(user);
+
+  const update: Record<string, unknown> = {};
+  if (changes.fullName !== undefined) update.full_name = changes.fullName;
+  if (changes.phone !== undefined) update.phone = changes.phone || null;
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(update)
+    .eq('auth_user_id', user.id)
+    .select('id, auth_user_id, full_name, phone, email')
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      `Failed to update profile: ${error?.message ?? 'not found'}`,
+    );
+  }
+
+  return mapProfile(data);
+}
+
 export async function getOrCreateCustomerProfile(
   user: User,
 ): Promise<CustomerProfile> {

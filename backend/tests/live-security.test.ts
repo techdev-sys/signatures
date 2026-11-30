@@ -852,6 +852,72 @@ test('driver app: a driver updates only their own online state and profile field
   }
 });
 
+test('customer app: nearby branches recommend the closest branch with the dish, with time estimates', async () => {
+  const res = await api('POST', '/branches/nearby', undefined, { ...CHT_COORDS, dish: ITEM });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const { branches, recommendedCode, recommendedFor } = res.body.data;
+  assert.equal(recommendedCode, CHT, 'standing at Chikwanha, Chikwanha should be recommended');
+  assert.equal(recommendedFor, 'delivery');
+  const cht = branches.find((branch: any) => branch.code === CHT);
+  assert.equal(cht.dishStatus, 'available');
+  assert.ok(cht.distanceKm < 1);
+  assert.ok(cht.delivers);
+  assert.ok(cht.prepMinutes >= 15 && cht.prepMinutes <= 60);
+  assert.ok(cht.deliveryMinutes > cht.prepMinutes, 'delivery time includes travel and handover');
+  // Fastest first.
+  const times = branches.map((branch: any) => branch.deliveryMinutes ?? Infinity);
+  assert.deepEqual(times, [...times].sort((a: number, b: number) => a - b));
+  // No private fields leak.
+  assert.ok(!('is_available' in cht) && !('queue' in cht));
+
+  // A dish nobody sells: no recommendation, every branch says so.
+  const none = await api('POST', '/branches/nearby', undefined, { ...CHT_COORDS, dish: `No Such Dish ${RUN}` });
+  assert.equal(none.status, 200);
+  assert.equal(none.body.data.recommendedCode, null);
+  assert.ok(none.body.data.branches.every((branch: any) => branch.dishStatus === 'not_on_menu'));
+
+  // Without a dish, every branch is ranked and dishStatus is absent.
+  const plain = await api('POST', '/branches/nearby', undefined, CHT_COORDS);
+  assert.equal(plain.status, 200);
+  assert.ok(plain.body.data.branches.every((branch: any) => !('dishStatus' in branch)));
+
+  // Bad input is refused.
+  assert.equal((await api('POST', '/branches/nearby', undefined, { latitude: 200, longitude: 31 })).status, 400);
+  assert.equal((await api('POST', '/branches/nearby', undefined, { ...CHT_COORDS, branch_id: 'x' })).status, 400);
+});
+
+test('customer app: a customer updates only their own name and phone', async () => {
+  const before = await serviceRow('profiles', f.custA.profileId);
+  const otherBefore = await serviceRow('profiles', f.custB.profileId);
+  try {
+    const res = await api('PATCH', '/auth/me', f.custA.token, { fullName: 'RLS Renamed', phone: '+263 77 111 2222' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.data.fullName, 'RLS Renamed');
+    const after = await serviceRow('profiles', f.custA.profileId);
+    assert.equal(after.full_name, 'RLS Renamed');
+    assert.equal(after.phone, '+263 77 111 2222');
+
+    // An empty phone clears it.
+    const cleared = await api('PATCH', '/auth/me', f.custA.token, { phone: '' });
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+    assert.equal((await serviceRow('profiles', f.custA.profileId)).phone, null);
+
+    // Email, role and unknown fields are rejected, not silently applied.
+    for (const body of [{ email: 'x@example.com' }, { role: 'admin' }, { fullName: 'X', auth_user_id: f.custB.userId }]) {
+      assert.equal((await api('PATCH', '/auth/me', f.custA.token, body)).status, 400, JSON.stringify(body));
+    }
+    assert.equal((await api('PATCH', '/auth/me', f.custA.token, { phone: 'not a phone' })).status, 400);
+    assert.equal((await api('PATCH', '/auth/me', f.custA.token, {})).status, 400);
+
+    // Other customers and other roles are untouched / refused.
+    assert.equal((await serviceRow('profiles', f.custB.profileId)).full_name, otherBefore.full_name);
+    assert.equal((await api('PATCH', '/auth/me', f.driverA.token, { fullName: 'Nope' })).status, 403, 'driver token is refused on customer routes');
+    assert.equal((await api('PATCH', '/auth/me', undefined, { fullName: 'Nope' })).status, 401);
+  } finally {
+    await service.from('profiles').update({ full_name: before.full_name, phone: before.phone }).eq('id', f.custA.profileId);
+  }
+});
+
 test('branch dashboard: manager saves a dish with category and sizes; staff and other branches cannot', async () => {
   const category = `RLS Test Category ${RUN}`;
   let itemId = '';

@@ -79,3 +79,53 @@ export function branchPlace(venue: { name: string; address?: string | null; city
   const short = branchName(venue.name).toLowerCase();
   return [venue.address, venue.city].filter((part): part is string => Boolean(part) && part!.trim().toLowerCase() !== short).join(' · ');
 }
+
+export type DishStatus = 'available' | 'sold_out' | 'not_on_menu';
+
+export type NearbyBranch = {
+  id: string; code: string; name: string; address: string | null; city: string | null; phone: string | null;
+  isOpen: boolean; acceptingOrders: boolean;
+  latitude: number | null; longitude: number | null; serviceRadiusKm: number | null;
+  distanceKm: number | null; delivers: boolean; dishStatus?: DishStatus;
+  prepMinutes: number; deliveryMinutes: number | null; pickupMinutes: number;
+};
+
+export type NearbyResult = {
+  branches: NearbyBranch[];
+  recommendedCode: string | null;
+  recommendedFor: 'delivery' | 'pickup' | null;
+};
+
+/** Branches around a point, fastest first, with time estimates and (optionally) whether they carry a dish. */
+export async function getNearby(here: { latitude: number; longitude: number }, dish?: string, signal?: AbortSignal): Promise<NearbyResult> {
+  const response = await fetch(`${API_URL}/branches/nearby`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ latitude: here.latitude, longitude: here.longitude, ...(dish ? { dish } : {}) }),
+    signal,
+  });
+  const payload = await response.json() as { success?: boolean; data?: NearbyResult; message?: string };
+  if (!response.ok || !payload.success || !payload.data || !Array.isArray(payload.data.branches)) {
+    throw new Error(payload.message ?? 'Could not find nearby branches.');
+  }
+  return payload.data;
+}
+
+/** The checkout's Venue shape for a nearby branch, so it can be chosen directly. */
+export function nearbyToVenue(branch: NearbyBranch): Venue {
+  return {
+    id: branch.id, code: branch.code, name: branch.name, address: branch.address ?? '', city: branch.city ?? '',
+    delivery_fee: 2.5, is_open: branch.isOpen, accepting_orders: branch.acceptingOrders,
+    ...(branch.phone ? { phone: branch.phone } : {}),
+    ...(branch.latitude !== null && branch.longitude !== null
+      ? { latitude: branch.latitude, longitude: branch.longitude, ...(branch.serviceRadiusKm !== null ? { service_radius_km: branch.serviceRadiusKm } : {}) }
+      : {}),
+  };
+}
+
+/** "25 min" / "1 h 10 min". */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${Math.floor(minutes / 60)} h`;
+}

@@ -46,6 +46,15 @@ export async function updateDriverProfile(
   if (Object.keys(details).length) {
     const { error } = await systemDb.from('drivers').update(details).eq('id', driver.id);
     if (error) throw new Error(`Failed to update profile: ${error.message}`);
+
+    // Keep the driver's profiles row (where their role is shown) in step.
+    if (driver.auth_user_id) {
+      const { error: profileError } = await systemDb
+        .from('profiles')
+        .update(details)
+        .eq('auth_user_id', driver.auth_user_id);
+      if (profileError) throw new Error(`Failed to update profile: ${profileError.message}`);
+    }
   }
 
   const { data, error } = await db

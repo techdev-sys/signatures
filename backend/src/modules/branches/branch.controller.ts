@@ -4,6 +4,7 @@ import {
   recommendBranchForOrder,
 } from './branchAssignment.service.js';
 import { getBranches } from './branch.service.js';
+import { findNearbyBranches } from './branchNearby.service.js';
 import { publicErrorMessage } from '../../security/errors.js';
 
 export async function listBranches(
@@ -24,6 +25,25 @@ export async function listBranches(
     return res.status(500).json({
       success: false,
       message: 'Failed to load branches',
+    });
+  }
+}
+
+export async function nearbyBranchesController(
+  req: Request,
+  res: Response,
+) {
+  try {
+    const { latitude, longitude, dish } = req.body;
+    const data = await findNearbyBranches({ latitude, longitude }, dish);
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.error('Nearby branch lookup failed:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to find nearby branches',
     });
   }
 }

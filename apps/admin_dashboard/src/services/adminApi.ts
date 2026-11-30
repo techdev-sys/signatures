@@ -214,7 +214,7 @@ export async function createDriverAccount(input: {
   return readResponse<{ email: string; driverCode: string; fullName: string }>(response);
 }
 
-export type ListPeriod = 'today' | 'week' | 'month';
+export type ListPeriod = 'today' | 'week' | 'month' | 'all';
 
 export type AdminBranch = {
   id: string; name: string; code: string; address: string | null; city: string | null; phone: string | null; email: string | null;

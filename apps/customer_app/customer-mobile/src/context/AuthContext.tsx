@@ -11,6 +11,7 @@ import {
   signIn as signInApi,
   signOut as signOutApi,
   signUp as signUpApi,
+  updateProfile as updateProfileApi,
   type Customer,
 } from '../services/authApi';
 
@@ -33,6 +34,10 @@ type AuthContextValue = {
     input: SignUpInput,
   ) => Promise<{ requiresEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
+  updateProfile: (changes: {
+    fullName?: string;
+    phone?: string;
+  }) => Promise<void>;
 };
 
 const AuthContext =
@@ -109,6 +114,21 @@ export function AuthProvider({
     setCustomer(null);
   };
 
+  const updateProfile = async (changes: {
+    fullName?: string;
+    phone?: string;
+  }) => {
+    if (customer?.id === 'ui-preview') {
+      setCustomer({
+        ...customer,
+        ...(changes.fullName !== undefined && { fullName: changes.fullName }),
+        ...(changes.phone !== undefined && { phone: changes.phone || null }),
+      });
+      return;
+    }
+    setCustomer(await updateProfileApi(changes));
+  };
+
   const startPreview = () => {
     if (process.env.EXPO_PUBLIC_UI_PREVIEW !== '1') return;
     setCustomer({ id: 'ui-preview', profileId: 'ui-preview', email: null, phone: null, fullName: 'UI preview' });
@@ -123,6 +143,7 @@ export function AuthProvider({
         signIn,
         signUp,
         signOut,
+        updateProfile,
       }}
     >
       {children}
